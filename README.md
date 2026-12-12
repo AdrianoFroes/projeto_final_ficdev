@@ -20,7 +20,7 @@ Aplicação web com IA para orientar cidadãos e servidores sobre os serviços d
 5. [`docs/04-equipes-de-agentes.md`](docs/04-equipes-de-agentes.md): squads e agentes do Claude Code
 6. [`equipes/`](equipes/): playbook e prompt inicial de cada pessoa
 
-## Desenvolvimento local (Linux, WSL2 e macOS)
+## Desenvolvimento local (Linux e Windows/WSL2)
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
