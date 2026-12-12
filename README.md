@@ -19,6 +19,7 @@ Aplicação web com IA para orientar cidadãos e servidores sobre os serviços d
 4. [`docs/03-git-e-coordenacao.md`](docs/03-git-e-coordenacao.md): branches, commits, PRs, coordenação entre squads
 5. [`docs/04-equipes-de-agentes.md`](docs/04-equipes-de-agentes.md): squads e agentes do Claude Code
 6. [`equipes/`](equipes/): playbook e prompt inicial de cada pessoa
+7. [`docs/testes/matriz.md`](docs/testes/matriz.md): matriz de testes; evidências em [`docs/evidencias/`](docs/evidencias/F0/06-ci-e-qualidade.md)
 
 ## Desenvolvimento local (Linux e Windows/WSL2)
 ```bash
