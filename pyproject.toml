@@ -8,7 +8,7 @@ version = "0.0.1"
 description = "Assistente Inteligente SEPLAG-MT — projeto final FIC Dev IA (protótipo acadêmico)"
 requires-python = ">=3.12"
 readme = "README.md"
-# Versões mínimas compatíveis; sem lock (cada instalação resolve a versão mais recente compatível). Ver ADR-001.
+# Versões mínimas compatíveis; sem lock (cada instalação resolve a versão mais recente compatível).
 dependencies = [
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",

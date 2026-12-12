@@ -42,6 +42,13 @@ def test_detecta_chave_openai_proj_falsa(verificador, tmp_path):
     assert _rodar(verificador, arquivo) == 1
 
 
+def test_detecta_token_github_falso(verificador, tmp_path, capsys):
+    arquivo = tmp_path / "gh.txt"
+    arquivo.write_text("GH_TOKEN=" + "ghp" + "_" + _aleatorio(36) + "\n", encoding="utf-8")
+    assert _rodar(verificador, arquivo) == 1
+    assert "token GitHub" in capsys.readouterr().out
+
+
 def test_detecta_chave_aws_falsa(verificador, tmp_path):
     arquivo = tmp_path / "aws.txt"
     arquivo.write_text("AKIA" + "ABCDEFGHIJKLMNOP\n", encoding="utf-8")

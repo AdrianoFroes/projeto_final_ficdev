@@ -23,25 +23,25 @@ WSL não foi testado (mesmo caminho do Linux). Pendência.
 ## Simulação local do CI (ordem de `.github/workflows/ci.yml`)
 ```text
 $ python scripts/verificar_segredos.py --todos
-ok: 94 arquivo(s) sem segredos
+ok: 96 arquivo(s) sem segredos
 $ ruff check .
 All checks passed!
 $ ruff format --check .
-78 files already formatted
+80 files already formatted
 $ python scripts/validar_contratos.py
 contratos ok
 $ python scripts/migrate.py      # pulado: o script ainda não existe (issue #7)
 $ pytest -q --cov
-.............................                                            [100%]
+................................                                            [100%]
 TOTAL       0      0   100%
-29 passed in 0.15s
+32 passed in 0.15s
 ```
 A cobertura está em 100% de zero linhas porque `dominio/`, `core/` e `ia/` ainda não têm código. Não há `fail_under`; o piso de 80% será ativado na issue #22.
 
 ## Testes novos
 - `tests/unit/test_estrutura_pacotes.py`: pacotes existem e importam.
-- `tests/unit/test_verificar_segredos.py`: 15 casos, incluindo chave falsa `sk-` detectada e placeholders aceitos.
-- `tests/unit/test_ci_workflow.py`: validação textual do `ci.yml` (sem PyYAML) e do badge no README.
+- `tests/unit/test_verificar_segredos.py`: 17 casos, incluindo chaves falsas `sk-` e token GitHub detectados e placeholders aceitos.
+- `tests/unit/test_ci_workflow.py`: validação textual do `ci.yml` (sem PyYAML; 7 casos, inclusive regressão de ReDoS e timeout do job) e do badge no README.
 
 ## pre-commit
 ```text
