@@ -1,0 +1,46 @@
+name: ci
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: seplag
+          POSTGRES_PASSWORD: seplag
+          POSTGRES_DB: seplag_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U seplag" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://seplag:seplag@localhost:5432/seplag_test
+      APP_ENV: test
+      OPENAI_API_KEY: sk-teste-nao-usada
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Instalar dependências
+        run: pip install -e ".[dev]"
+      - name: Verificar segredos
+        run: python scripts/verificar_segredos.py --todos
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Validar contratos JSON
+        run: python scripts/validar_contratos.py
+      - name: Migrações (se existirem)
+        run: if [ -f scripts/migrate.py ]; then python scripts/migrate.py; fi
+      - name: Testes
+        run: pytest -q

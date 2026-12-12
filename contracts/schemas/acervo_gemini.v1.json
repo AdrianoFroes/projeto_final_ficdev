@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/gabriele-ps/projeto_final_ficdev/contracts/schemas/acervo_gemini.v1.json",
+  "title": "Lote de pesquisa de fontes (Gemini) — acervo SEPLAG-MT",
+  "description": "Contrato de entrada da ingestão do acervo. Dono: Squad Dados. Ver docs/prompts/gemini-pesquisa-fontes.md.",
+  "type": "object",
+  "required": ["schema_version", "lote", "data_pesquisa", "documentos", "fatos", "perguntas_exemplo", "lacunas"],
+  "additionalProperties": false,
+  "$defs": {
+    "data": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+    "dataObrigatoria": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+    "servico": {"type": "string", "enum": ["GERAL", "SEP01", "SEP02", "SEP03", "SEP04", "SEP05", "SEP06", "SEP07", "SEP08", "SEP09", "SEP10"]},
+    "docId": {"type": "string", "pattern": "^(GERAL|SEP(0[1-9]|10))-DOC-\\d{3}$"},
+    "fatoId": {"type": "string", "pattern": "^(GERAL|SEP(0[1-9]|10))-FATO-\\d{3}$"},
+    "url": {"type": "string", "pattern": "^https?://"},
+    "textoOuNulo": {"type": ["string", "null"]}
+  },
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "lote": {"$ref": "#/$defs/servico"},
+    "data_pesquisa": {"$ref": "#/$defs/dataObrigatoria"},
+    "pesquisador": {"type": "string"},
+    "resumo_cobertura": {"type": "string"},
+    "documentos": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "titulo", "orgao", "tipo", "formato", "url", "data_acesso", "vigencia", "servicos_relacionados", "finalidade", "confiabilidade"],
+        "properties": {
+          "id": {"$ref": "#/$defs/docId"},
+          "titulo": {"type": "string", "minLength": 3},
+          "orgao": {"type": "string"},
+          "tipo": {"enum": ["lei", "lei_complementar", "decreto", "portaria", "instrucao_normativa", "resolucao", "manual", "cartilha", "formulario", "faq", "tabela_valores", "calendario", "base_dados_aberta", "relatorio_gestao", "relatorio_estatistico", "unidades_atendimento", "edital", "carta_servicos", "pagina_web", "outro"]},
+          "numero_ato": {"$ref": "#/$defs/textoOuNulo"},
+          "formato": {"enum": ["PDF", "HTML", "DOCX", "XLSX", "CSV", "JSON", "ODT", "OUTRO"]},
+          "url": {"$ref": "#/$defs/url"},
+          "url_arquivo": {"oneOf": [{"$ref": "#/$defs/url"}, {"type": "null"}]},
+          "data_publicacao": {"$ref": "#/$defs/data"},
+          "data_acesso": {"$ref": "#/$defs/dataObrigatoria"},
+          "versao": {"$ref": "#/$defs/textoOuNulo"},
+          "vigencia": {
+            "type": "object",
+            "required": ["situacao"],
+            "additionalProperties": false,
+            "properties": {
+              "situacao": {"enum": ["vigente", "revogado", "alterado", "desconhecida"]},
+              "inicio": {"$ref": "#/$defs/data"},
+              "fim": {"$ref": "#/$defs/data"},
+              "alterado_por": {"type": "array", "items": {"type": "string"}},
+              "observacao": {"$ref": "#/$defs/textoOuNulo"}
+            }
+          },
+          "servicos_relacionados": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/servico"}},
+          "finalidade": {"type": "string"},
+          "publico_alvo": {"type": "array", "items": {"enum": ["servidor_ativo", "aposentado", "pensionista", "candidato", "cidadao", "estudante", "responsavel_legal"]}},
+          "confiabilidade": {"enum": ["oficial_primaria", "oficial_secundaria", "nao_oficial"]},
+          "observacoes": {"$ref": "#/$defs/textoOuNulo"}
+        }
+      }
+    },
+    "fatos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "servico", "tipo_fato", "afirmacao", "trecho_literal", "documento_id", "localizacao", "confianca"],
+        "properties": {
+          "id": {"$ref": "#/$defs/fatoId"},
+          "servico": {"$ref": "#/$defs/servico"},
+          "tipo_fato": {"enum": ["requisito", "documento_exigido", "prazo", "valor", "procedimento", "canal_atendimento", "criterio", "definicao", "base_legal", "competencia_outro_orgao", "contato", "calendario"]},
+          "afirmacao": {"type": "string", "minLength": 10},
+          "trecho_literal": {"type": "string", "minLength": 10, "maxLength": 800},
+          "documento_id": {"$ref": "#/$defs/docId"},
+          "localizacao": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "pagina": {"type": ["integer", "null"]},
+              "artigo": {"$ref": "#/$defs/textoOuNulo"},
+              "paragrafo": {"$ref": "#/$defs/textoOuNulo"},
+              "inciso": {"$ref": "#/$defs/textoOuNulo"},
+              "secao": {"$ref": "#/$defs/textoOuNulo"}
+            }
+          },
+          "confianca": {"enum": ["alta", "media", "baixa"]},
+          "observacao": {"$ref": "#/$defs/textoOuNulo"}
+        }
+      }
+    },
+    "regras_negocio_candidatas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "servico", "descricao", "condicao", "consequencia", "documento_id", "trecho_literal"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^(GERAL|SEP(0[1-9]|10))-RN-\\d{3}$"},
+          "servico": {"$ref": "#/$defs/servico"},
+          "descricao": {"type": "string"},
+          "condicao": {"type": "string"},
+          "consequencia": {"type": "string"},
+          "documento_id": {"$ref": "#/$defs/docId"},
+          "trecho_literal": {"type": "string", "minLength": 10, "maxLength": 800}
+        }
+      }
+    },
+    "campos_solicitacao_sugeridos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["servico", "campo", "obrigatorio", "descricao"],
+        "properties": {
+          "servico": {"$ref": "#/$defs/servico"},
+          "campo": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "obrigatorio": {"type": "boolean"},
+          "descricao": {"type": "string"},
+          "documento_id": {"oneOf": [{"$ref": "#/$defs/docId"}, {"type": "null"}]}
+        }
+      }
+    },
+    "faq": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pergunta", "resposta_curta", "fatos_ids"],
+        "properties": {
+          "pergunta": {"type": "string"},
+          "resposta_curta": {"type": "string"},
+          "fatos_ids": {"type": "array", "items": {"$ref": "#/$defs/fatoId"}}
+        }
+      }
+    },
+    "perguntas_exemplo": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pergunta", "respondivel", "fatos_ids", "resposta_esperada"],
+        "properties": {
+          "pergunta": {"type": "string"},
+          "respondivel": {"type": "boolean"},
+          "fatos_ids": {"type": "array", "items": {"$ref": "#/$defs/fatoId"}},
+          "resposta_esperada": {"type": "string"}
+        }
+      }
+    },
+    "canais_atendimento": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["nome", "tipo", "endereco_ou_url"],
+        "properties": {
+          "nome": {"type": "string"},
+          "tipo": {"enum": ["presencial", "telefone", "email", "portal", "sistema", "whatsapp", "ouvidoria"]},
+          "endereco_ou_url": {"type": "string"},
+          "horario": {"$ref": "#/$defs/textoOuNulo"},
+          "documento_id": {"oneOf": [{"$ref": "#/$defs/docId"}, {"type": "null"}]}
+        }
+      }
+    },
+    "lacunas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["descricao", "motivo"],
+        "properties": {
+          "descricao": {"type": "string"},
+          "motivo": {"enum": ["inexistente", "nao_localizado", "fonte_nao_oficial", "acesso_restrito", "desatualizado"]},
+          "sugestao": {"$ref": "#/$defs/textoOuNulo"}
+        }
+      }
+    }
+  }
+}

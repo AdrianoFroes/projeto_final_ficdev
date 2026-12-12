@@ -1,0 +1,28 @@
+# Assistente Inteligente SEPLAG-MT
+
+> **Protótipo acadêmico** do projeto final do curso FIC Dev — Programador de Sistemas com IA. **Não é canal oficial da SEPLAG-MT.** Todos os dados pessoais são fictícios.
+
+Aplicação web com IA para orientar cidadãos e servidores sobre os serviços da Secretaria de Estado de Planejamento e Gestão de Mato Grosso: chat com respostas **fundamentadas em fontes oficiais** (RAG com citações), solicitações com protocolo, minutas de resposta com **revisão humana obrigatória**, dashboards e relatório gerencial.
+
+| | |
+|---|---|
+| **Stack** | Python 3.12 · FastAPI · Streamlit · Agno · OpenAI · PostgreSQL 16 + pgvector · Docker |
+| **Hospedagem** | API na Vercel · Web no Streamlit Community Cloud · Banco no Neon |
+| **Equipe** | Gabriele (Núcleo) · Leandro (Dados) · André (IA) · Maria Luiza (Experiência) |
+
+## Comece por aqui
+1. [`docs/00-LEIA-PRIMEIRO.md`](docs/00-LEIA-PRIMEIRO.md): instalação (Linux, Windows/WSL2, macOS), permissões e WhatsApp
+2. [`docs/01-requisitos-e-regras.md`](docs/01-requisitos-e-regras.md): requisitos, regras de negócio, perfis, estados
+3. [`docs/02-arquitetura-e-fluxogramas.md`](docs/02-arquitetura-e-fluxogramas.md): arquitetura e todos os fluxogramas
+4. [`docs/03-git-e-coordenacao.md`](docs/03-git-e-coordenacao.md): branches, commits, PRs, coordenação entre squads
+5. [`docs/04-equipes-de-agentes.md`](docs/04-equipes-de-agentes.md): squads e agentes do Claude Code
+6. [`equipes/`](equipes/): playbook e prompt inicial de cada pessoa
+
+## Execução local (em construção na F0)
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+cp .env.example .env        # preencha a OPENAI_API_KEY
+docker compose -f infra/docker-compose.yml up -d db
+pytest -q && ruff check .
+```

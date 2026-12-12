@@ -1,0 +1,20 @@
+# Ambiente de desenvolvimento local (Linux e Windows/WSL2).
+# Fase 0: só o banco. O Squad Núcleo (devops) acrescenta api e web na F0/F1.
+name: seplag-ia
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: seplag
+      POSTGRES_PASSWORD: seplag          # apenas desenvolvimento local
+      POSTGRES_DB: seplag
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seplag"]
+      interval: 5s
+      retries: 10
+volumes:
+  pgdata:

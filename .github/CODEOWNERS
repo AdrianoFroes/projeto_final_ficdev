@@ -1,0 +1,13 @@
+# Donos de código: o GitHub pede a revisão deles automaticamente nos PRs.
+# TODO(Gabriele): troque os comentários pelos usuários reais do GitHub de cada pessoa e descomente.
+*                              @gabriele-ps
+# /db/migrations/              @gabriele-ps @<github-do-Leandro>
+# /src/seplag_ia/dados/        @<github-do-Leandro>
+# /config/dominio/             @<github-do-Leandro> @gabriele-ps
+# /src/seplag_ia/ia/           @<github-do-Andre>
+# /contracts/schemas/dicionario_resposta.v1.json  @<github-do-Andre> @gabriele-ps
+# /web/                        @<github-da-Maria-Luiza>
+/contracts/openapi.yaml        @gabriele-ps
+/src/seplag_ia/core/           @gabriele-ps
+/.github/                      @gabriele-ps
+/.claude/                      @gabriele-ps
