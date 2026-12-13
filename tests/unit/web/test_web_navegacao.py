@@ -76,3 +76,10 @@ def test_titulos_e_urls_unicos():
     assert len({p.titulo for p in PAGINAS}) == len(PAGINAS)
     assert len({p.url_path for p in PAGINAS}) == len(PAGINAS)
     assert POR_URL["ajuda"].titulo_aba == "Ajuda — Assistente SEPLAG-MT"
+
+
+def test_dashboard_so_para_o_gestor_na_interface():
+    painel = POR_URL["painel"]
+    assert acesso(painel, permissoes_do_mock("gestor")) == "permitido"
+    for analista in ("atendente", "revisor"):  # a "Analista" da interface (#124, #132)
+        assert acesso(painel, permissoes_do_mock(analista)) == "sem_permissao"

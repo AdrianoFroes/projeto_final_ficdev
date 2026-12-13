@@ -22,7 +22,7 @@ MAPA_FLUXOS: dict[str, dict[str, set[str]]] = {
     },
     "Equipe SEPLAG": {
         "Fila de atendimento": EQUIPE_FILA,
-        "Dashboard": EQUIPE_FILA,
+        "Dashboard": {"gestor", "auditor", "admin"},  # não o Analista (decisão da Maria Luiza, #124)
         "Relatórios gerenciais": {"gestor"},
     },
     "Gestão": {
