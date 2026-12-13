@@ -1,7 +1,9 @@
 # Design system — Assistente Inteligente SEPLAG-MT
 
 > Issue #19 · Squad Experiência · versão 0.1 (F0) · 12/12/2026
-> Protótipo acadêmico. A paleta é própria e neutra: **não imita a marca do Governo de MT**.
+> Protótipo acadêmico. Desde a #121, segue a paleta e a tipografia do **manual de marca do Governo de MT (abril/2026)**
+> e mostra a logo SEPLAG + Governo de MT, **sempre** com a faixa "Protótipo acadêmico — não é canal oficial" (§8).
+> Decisão da Maria Luiza (13/12/2026), pendente de validação da Gabriele antes do deploy.
 > Código: `web/estilo/` (tokens, CSS, preferências) e `web/componentes/`. Tema: `.streamlit/config.toml`.
 > Acessibilidade: [`acessibilidade.md`](acessibilidade.md). Telas: `wireframes.md` (PR #89).
 
@@ -24,14 +26,14 @@ Razão de contraste WCAG 2.2 (luminância relativa, calculada em `web/estilo/tok
 | `texto_suave` | `#4A5563` | `st.caption`, ajudas, apoio |
 | `fundo` | `#FFFFFF` | página |
 | `fundo_secundario` | `#F1F4F8` | barra lateral, cartões |
-| `primaria` | `#1F4E79` | botão primário, links |
+| `primaria` | `#232C77` | botão primário, links (azul institucional do manual: C100 M90 Y0 K20, Pantone 2758C) |
 | `texto_sobre_primaria` | `#FFFFFF` | texto do botão primário |
 | `borda` | `#6B7785` | borda de campos e botões |
 | `foco` | `#0B57D0` | anel de foco |
 | `sucesso` / `fundo_sucesso` | `#1B6B3A` / `#E8F0EB` | sucesso, SLA "No prazo" |
 | `atencao` / `fundo_atencao` | `#8A4B00` / `#F3EDE6` | atenção, SLA "Vence em até 2 dias" |
 | `erro` / `fundo_erro` | `#B3261E` / `#F7E9E8` | erro, SLA "Prazo vencido" |
-| `info` / `fundo_info` | `#1F4E79` / `#E9EDF2` | informação |
+| `info` / `fundo_info` | `#232C77` / `#E9EAF3` | informação |
 | `neutro` / `fundo_neutro` | `#4A5563` / `#EEF1F4` | situações encerradas |
 
 | Par (primeiro plano / fundo) | Uso | Razão | Mínimo |
@@ -40,26 +42,26 @@ Razão de contraste WCAG 2.2 (luminância relativa, calculada em `web/estilo/tok
 | texto / fundo_secundario | barra lateral | 14,19 | 4,5 |
 | texto_suave / fundo | caption, ajudas | 7,58 | 4,5 |
 | texto_suave / fundo_secundario | caption na barra lateral | 6,87 | 4,5 |
-| texto_sobre_primaria / primaria | **texto branco no botão primário** | 8,66 | 4,5 |
-| link / fundo | links | 8,66 | 4,5 |
-| link / fundo_secundario | links na barra lateral | 7,85 | 4,5 |
+| texto_sobre_primaria / primaria | **texto branco no botão primário** | 12,37 | 4,5 |
+| link / fundo | links | 12,37 | 4,5 |
+| link / fundo_secundario | links na barra lateral | 11,21 | 4,5 |
 | sucesso / fundo | texto de sucesso | 6,54 | 4,5 |
 | atencao / fundo | texto de atenção | 6,80 | 4,5 |
 | erro / fundo | texto de erro | 6,54 | 4,5 |
-| info / fundo | texto informativo | 8,66 | 4,5 |
+| info / fundo | texto informativo | 12,37 | 4,5 |
 | neutro / fundo | situação neutra | 7,58 | 4,5 |
 | sucesso / fundo_sucesso | selo de sucesso | 5,64 | 4,5 |
 | atencao / fundo_atencao | selo de atenção | 5,85 | 4,5 |
 | erro / fundo_erro | selo de erro | 5,53 | 4,5 |
-| info / fundo_info | selo informativo | 7,37 | 4,5 |
+| info / fundo_info | selo informativo | 10,32 | 4,5 |
 | neutro / fundo_neutro | selo neutro | 6,69 | 4,5 |
 | texto / fundo_sucesso | corpo do `st.success` | 13,49 | 4,5 |
 | texto / fundo_atencao | corpo do `st.warning` | 13,47 | 4,5 |
 | texto / fundo_erro | corpo do `st.error` | 13,25 | 4,5 |
-| texto / fundo_info | corpo do `st.info` | 13,31 | 4,5 |
+| texto / fundo_info | corpo do `st.info` | 13,06 | 4,5 |
 | borda / fundo | borda de campos | 4,56 | 3 |
 | borda / fundo_secundario | borda na barra lateral | 4,14 | 3 |
-| primaria / fundo | botão primário na página | 8,66 | 3 |
+| primaria / fundo | botão primário na página | 12,37 | 3 |
 | foco / fundo | anel de foco | 6,39 | 3 |
 | foco / fundo_secundario | anel de foco na barra lateral | 5,79 | 3 |
 
@@ -71,7 +73,7 @@ Todos os tokens de texto chegam a 7:1 ou mais (AAA); o teste `test_alto_contrast
 |---|---|---:|
 | `texto` | `#000000` | 21,00 |
 | `texto_suave` | `#262626` | 15,13 |
-| `primaria` / `link` / `info` | `#00305C` | 13,31 |
+| `primaria` / `link` / `info` | `#141A5C` | 15,77 |
 | `sucesso` | `#0B4F26` | 9,72 |
 | `atencao` | `#5C3200` | 10,99 |
 | `erro` | `#8C0000` | 9,93 |
@@ -86,7 +88,7 @@ Nesta camada os fundos dos avisos (`st.success`, `st.warning`, `st.error`, `st.i
 
 ## 3. Tipografia
 
-- Fonte: `sans-serif` do sistema (sem fonte baixada de terceiros: privacidade, desempenho e nada a licenciar).
+- Fonte: **Calibri**, a tipografia secundária do manual de marca (uso digital), com equivalentes de sistema: `Calibri, Carlito, Segoe UI, Arial, sans-serif` (token `FONTE`, `theme.font`). Nenhuma fonte é baixada de terceiros (privacidade, desempenho e nada a licenciar).
 - Tamanhos em **rem**, para crescer com a escolha do usuário: pequeno `0.875rem` (nunca menos; legendas), corpo `1rem`, destaque `1.125rem`, subtítulo `1.25rem`, título `1.75rem`.
 - Tamanho do texto (S20): Normal 100%, Grande 125%, Muito grande 150% sobre o `<html>`.
 - Linha de leitura: área principal com no máximo `64rem`.
@@ -147,3 +149,16 @@ cpf = st.text_input(rotulo_campo("CPF", erro=erros.get("CPF"), ajuda="só númer
 - O Streamlit pinta a tela com cores do tema (emotion), não com variáveis CSS. O alto contraste por CSS cobre os elementos principais (fundo, texto, bordas, botão primário, alertas, barra lateral) por seletores `data-testid`, que **podem mudar entre versões do Streamlit**. A versão em uso é a 1.68.0; reconferir ao atualizar.
 - O `st.html` com `<style>` cria um bloco vazio no topo da página (pequeno espaço). Aceito.
 - Fica **[verificar]** no navegador (feito na #20, com a primeira página real): efeito do `html{font-size}` em todos os componentes, alto contraste nos elementos não listados e `forced-colors`.
+
+## 8. Marca (manual do Governo de MT, issue #121)
+
+- **Logo:** `web/estilo/marca/seplag-governo-mt.png` (SEPLAG + Governo de Mato Grosso), no topo da barra lateral de todas as telas (`componentes/marca.py`).
+  - Texto alternativo: "SEPLAG — Secretaria de Estado de Planejamento e Gestão — Governo de Mato Grosso".
+  - Regras do manual respeitadas: largura de 220 px (o mínimo do manual é 57 px), altura automática (nunca distorcida), sem recolorir, sobre fundo branco com área de proteção (também no alto contraste).
+  - Embutida em base64: nenhum pedido a servidor externo.
+- **Faixa de protótipo, obrigatória junto da logo:** "Atenção: Protótipo acadêmico — não é canal oficial da SEPLAG-MT."
+  - Aparece logo abaixo da logo e no topo da área principal, além do aviso no fim da página (AC-08).
+  - Texto + borda de atenção (nunca só cor); `role="note"`.
+  - Motivo: as telas pedem CPF e senha; o protótipo não pode ser confundido com um serviço oficial.
+- **Cores:** o azul institucional do manual (`#232C77`, o mesmo azul da logo) é a `primaria`. As cores de estado (sucesso, atenção, erro) continuam as do design system, porque o manual não define cores de interface.
+- **Pendente:** validação da Gabriele antes de qualquer deploy público (Streamlit Community Cloud).

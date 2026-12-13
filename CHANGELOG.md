@@ -4,6 +4,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · Versiona
 
 ## [Não lançado]
 ### Adicionado
+- Web segue o manual de marca do Governo de MT: azul institucional, fonte Calibri e logo SEPLAG + Governo de MT na barra lateral, sempre com a faixa "Protótipo acadêmico — não é canal oficial" (#121).
 - Piso de cobertura de 80% em `dominio/`, `core/` e `ia/` (exceto prompts): `fail_under = 80` no `pyproject.toml` e passo `coverage report --fail-under=80` no CI, fixado por teste (#22).
 - Extra `web` passa a exigir `streamlit>=1.68` (`st.badge`, `st.html`, chaves de tema e `st.navigation(position="hidden")`) (#90).
 - Bootstrap do projeto: requisitos, arquitetura e fluxogramas, regras de Git, equipes de agentes do Claude Code, prompt de pesquisa de fontes (Gemini) com JSON Schema, CI, Docker Compose do banco e notificações por WhatsApp.

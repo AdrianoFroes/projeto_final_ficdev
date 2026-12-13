@@ -1,7 +1,8 @@
 """Layout base: barra lateral na ordem D5, mensagens do topo e estados comuns das páginas.
 
 Ordem da barra lateral (fluxos D5, wireframes §1.2): (0) link de salto (pendente ADR #85, ainda não
-existe), (1) nome do produto e aviso de protótipo, (2) sino, (3) nova conversa e conversas recentes
+existe), (1) logo SEPLAG + Governo de MT com a faixa de protótipo (#121) e nome do produto,
+(2) sino, (3) nova conversa e conversas recentes
 (só na página Assistente, issue #66), (4) menu por permissão, (5) acessibilidade e Ajuda,
 (6) conta e Sair. Com aceite de termos pendente (S07), só ficam (1), (5) acessibilidade e (6).
 O menu é desenhado com `st.page_link`, porque o `st.navigation` fica com
@@ -19,8 +20,8 @@ from streamlit.navigation.page import StreamlitPage
 
 from componentes import sessao
 from componentes.acessibilidade import painel_acessibilidade
+from componentes.marca import logo_com_aviso
 from componentes.navegacao import AJUDA, NOME_PRODUTO, NOTIFICACOES, Acesso, DefinicaoPagina, menu
-from componentes.visual import TEXTO_AVISO_PROTOTIPO
 
 TEXTO_MOCK = "Modo de teste (MOCK): dados fictícios, sem API de verdade."
 TEXTO_SEM_PERMISSAO = "Você não tem acesso a esta área. Se precisar, fale com o administrador."
@@ -47,9 +48,9 @@ def barra_lateral(paginas: Paginas, usuario: UsuarioSessao | None, prefs: Prefer
     # Aceite pendente (S07): sem sino, sem menu e sem Ajuda; a pessoa só pode aceitar ou sair.
     so_aceite = bool(sessao.aceites_pendentes())
     with st.sidebar:
-        # (1) Nome do produto e aviso de protótipo
+        # (1) Logo sempre com a faixa de protótipo, depois o nome do produto
+        logo_com_aviso()
         st.markdown(f"**{NOME_PRODUTO}**")
-        st.caption(TEXTO_AVISO_PROTOTIPO)
         if modo_mock():
             st.caption(f":material/science: {TEXTO_MOCK}")
         # (2) Sino, só depois do login

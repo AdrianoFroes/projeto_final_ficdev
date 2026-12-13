@@ -13,6 +13,7 @@ from estilo.tokens import (
     ESCALA_TEXTO,
     FOCO_DESLOCAMENTO,
     FOCO_ESPESSURA,
+    FONTE,
     NORMAL,
     RAIO,
     TIPOGRAFIA,
@@ -33,7 +34,7 @@ def variaveis_css(cores: dict[str, str]) -> str:
 def _variaveis_fixas() -> str:
     tipos = "".join(f"--sx-tipo-{nome}:{valor};" for nome, valor in TIPOGRAFIA.items())
     return (
-        f"--sx-raio:{RAIO};--sx-foco-espessura:{FOCO_ESPESSURA};"
+        f"--sx-fonte:{FONTE};--sx-raio:{RAIO};--sx-foco-espessura:{FOCO_ESPESSURA};"
         f"--sx-foco-deslocamento:{FOCO_DESLOCAMENTO};--sx-alvo-minimo:{ALVO_MINIMO};{tipos}"
     )
 

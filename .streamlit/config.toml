@@ -1,16 +1,17 @@
-# Tema claro do Assistente SEPLAG-MT (protótipo acadêmico; paleta própria, sem a marca do Governo de MT).
+# Tema claro do Assistente SEPLAG-MT (protótipo acadêmico), com a paleta e a tipografia do manual
+# de marca do Governo de MT (issue #121). A logo vem sempre com o aviso de protótipo.
 # Cores e contrastes medidos: web/estilo/tokens.py e docs/ux/design-system.md.
 # Alto contraste e tamanho do texto são camadas de CSS por cima deste tema (web/estilo/).
 [theme]
 base = "light"
-primaryColor = "#1F4E79"
+primaryColor = "#232C77"
 backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#F1F4F8"
 textColor = "#1B2430"
-linkColor = "#1F4E79"
+linkColor = "#232C77"
 linkUnderline = true
 borderColor = "#6B7785"
-font = "sans-serif"
+font = "Calibri, Carlito, Segoe UI, Arial, sans-serif"
 baseRadius = "0.5rem"
 
 # Cores semânticas (st.success/warning/error/info e st.badge) = tokens do design system.
@@ -26,9 +27,9 @@ yellowBackgroundColor = "#F3EDE6"
 greenColor = "#1B6B3A"
 greenTextColor = "#1B6B3A"
 greenBackgroundColor = "#E8F0EB"
-blueColor = "#1F4E79"
-blueTextColor = "#1F4E79"
-blueBackgroundColor = "#E9EDF2"
+blueColor = "#232C77"
+blueTextColor = "#232C77"
+blueBackgroundColor = "#E9EAF3"
 grayColor = "#4A5563"
 grayTextColor = "#4A5563"
 grayBackgroundColor = "#EEF1F4"
