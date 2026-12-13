@@ -13,7 +13,7 @@ ele pede tokens fictícios ao `ClienteMock` e lê as permissões do mock de `GET
 import contextlib
 
 import streamlit as st
-from cliente_api import PERFIS, AceiteTermos, ClienteMock, ErroApi, Tokens, modo_mock
+from cliente_api import PERFIS, ClienteMock, ErroApi, Tokens, modo_mock
 from componentes import sessao
 from componentes.codigo import TENTATIVAS_MAXIMAS, normalizar_codigo, pode_reenviar
 from componentes.cpf import normalizar_cpf
@@ -32,7 +32,15 @@ from componentes.entrada import (
 )
 from componentes.formulario import rotulo_campo
 from componentes.senha import TAMANHO_MAXIMO, avaliar_senha
-from componentes.termos import NOMES, links_documentos, rotulo_aceite
+from componentes.termos import (
+    NOMES,
+    TermosIncompletos,
+    links_documentos,
+    rotulo_aceite,
+    versoes_aceite,
+    versoes_vigentes,
+    vigentes_ou_nada,
+)
 from componentes.validacao import validar_codigo, validar_login, validar_nova_senha
 
 ETAPA = "entrar_etapa"
@@ -40,7 +48,7 @@ DESAFIO = "entrar_desafio"
 TENTATIVAS = "entrar_tentativas"
 ERROS = "entrar_erros"
 AVISO = "entrar_aviso"
-IDENTIFICACAO = "entrar_identificacao"  # login digitado na S06 (para o medidor e o reenvio)
+IDENTIFICACAO = "entrar_identificacao"  # login digitado na S06, só para o medidor de senha
 AVISO_ACEITE = "aceite_aviso"
 ERROS_ACEITE = "aceite_erros"
 
@@ -63,6 +71,9 @@ MSG_SENHA_ALTERADA = (
     "Senha alterada. Por segurança, encerramos todas as suas sessões. Entre com a nova senha."
 )
 MSG_ACEITE_FALHA = "Não conseguimos registrar. Tente de novo."
+MSG_ACEITE_SEM_SESSAO = (
+    "Seu aceite foi registrado, mas não conseguimos abrir sua conta agora. Tente de novo em instantes."
+)
 MSG_ACEITE_409 = "Os termos mudaram enquanto você lia. Confira as versões novas e aceite de novo."
 
 ROTULOS_PERFIL = {
@@ -77,10 +88,17 @@ ROTULOS_PERFIL = {
 
 
 def _ir_para(etapa: str) -> None:
-    """Troca de etapa limpando erros e avisos da etapa anterior."""
+    """Troca de etapa limpando erros e avisos da etapa anterior.
+
+    Voltar para a S04 também apaga o desafio, as tentativas e o CPF/e-mail digitado na S06
+    (minimização, LGPD): nada do fluxo anterior fica na sessão.
+    """
     st.session_state[ETAPA] = etapa
     st.session_state[ERROS] = {}
     st.session_state.pop(AVISO, None)
+    if etapa == "login":
+        for chave in (DESAFIO, TENTATIVAS, IDENTIFICACAO):
+            st.session_state.pop(chave, None)
 
 
 def _abrir_sessao(tokens: Tokens) -> None:
@@ -218,7 +236,6 @@ def _etapa_codigo() -> None:
         st.rerun()
     if st.button("Entrar com outra conta", key="entrar_outra_conta", icon=":material/arrow_back:"):
         _ir_para("login")
-        st.session_state.pop(DESAFIO, None)
         st.rerun()
 
 
@@ -294,8 +311,6 @@ def _salvar_senha(desafio_id: str, codigo: str, senha: str, senha2: str) -> None
         return
     sessao.agendar_limpeza("recuperar_codigo", "recuperar_senha", "recuperar_senha2")
     _ir_para("login")
-    st.session_state.pop(DESAFIO, None)
-    st.session_state.pop(IDENTIFICACAO, None)
     st.session_state[AVISO] = aviso("sucesso", MSG_SENHA_ALTERADA)
 
 
@@ -336,26 +351,16 @@ def _etapa_recuperar_codigo() -> None:
         st.rerun()
     if st.button("Voltar para Entrar", key="recuperar_voltar2", icon=":material/arrow_back:"):
         _ir_para("login")
-        st.session_state.pop(DESAFIO, None)
         st.rerun()
 
 
 # ------------------------------------------------------------------ S07 Aceite dos termos
-def _versoes_para_aceite(pendentes: dict[str, str]) -> AceiteTermos:
-    """O contrato pede as duas versões. Documento que não está pendente: versão do consentimento
-    vigente, lida de `GET /v1/meus-dados/consentimentos` (permitido durante o aceite pendente)."""
-    versoes = dict(pendentes)
-    if len(versoes) < len(NOMES):
-        for item in sessao.cliente().titular_listar_consentimentos():
-            if item["tipo"] not in versoes and not item.get("revogado_em"):
-                versoes[item["tipo"]] = item["versao"]
-    return {
-        "termo_uso_versao": versoes["termo_uso"],
-        "politica_privacidade_versao": versoes["politica_privacidade"],
-    }
-
-
 def _aceitar(pendentes: dict[str, str]) -> None:
+    """Registra o aceite (POST) e, só depois, relê a sessão (`GET /v1/auth/eu`): falhas separadas.
+
+    As duas versões vêm de `GET /v1/termos/vigentes`; a de um documento pendente é a que a sessão
+    informou em `aceites_pendentes` (se divergirem, a API responde 409 e a tela relê tudo).
+    """
     faltando = [t for t in pendentes if not st.session_state.get(f"aceite_{t}")]
     st.session_state[ERROS_ACEITE] = faltando
     st.session_state.pop(AVISO_ACEITE, None)
@@ -367,19 +372,26 @@ def _aceitar(pendentes: dict[str, str]) -> None:
         return
     try:
         with st.spinner("Registrando seu aceite..."):
-            sessao.cliente().titular_aceitar_termos(_versoes_para_aceite(pendentes))
-            sessao.concluir_aceite()
+            versoes = versoes_aceite({**versoes_vigentes(), **pendentes})
+            sessao.cliente().titular_aceitar_termos(versoes)
+    except TermosIncompletos:
+        st.session_state[AVISO_ACEITE] = aviso("erro", MSG_ACEITE_FALHA)
+        return
     except ErroApi as erro:
         if erro.status == 409:  # versão antiga: relê as versões vigentes e pede o aceite de novo
             with contextlib.suppress(ErroApi):
                 sessao.atualizar_usuario()
+            with contextlib.suppress(ErroApi):
+                versoes_vigentes(recarregar=True)
             sessao.agendar_limpeza(*(f"aceite_{t}" for t in NOMES))
             st.session_state[AVISO_ACEITE] = aviso("info", MSG_ACEITE_409)
         else:
             st.session_state[AVISO_ACEITE] = aviso_de_erro(erro, MSG_ACEITE_FALHA)
         return
-    except KeyError:  # sem consentimento vigente do outro documento: não há versão para enviar
-        st.session_state[AVISO_ACEITE] = aviso("erro", MSG_ACEITE_FALHA)
+    try:
+        sessao.concluir_aceite()
+    except ErroApi as erro:
+        st.session_state[AVISO_ACEITE] = aviso_de_erro(erro, MSG_ACEITE_SEM_SESSAO)
         return
     if not sessao.aceites_pendentes():
         sessao.limpar_fluxos_de_entrada()
@@ -393,10 +405,11 @@ def _etapa_aceite() -> None:
     faltando = st.session_state.get(ERROS_ACEITE, [])
     resumo({t: "" for t in faltando}, NOMES, tuple(NOMES))
     st.write("Há uma nova versão dos termos de uso. Leia e aceite para continuar.")
+    documentos = vigentes_ou_nada()
     for tipo, versao in pendentes.items():
         with st.container(border=True):
             st.text(f"{NOMES[tipo]} — versão {versao}")  # versão vem da API: st.text
-            links_documentos((tipo,))
+            links_documentos(documentos, (tipo,))
             erro = "marque para continuar" if tipo in faltando else None
             st.checkbox(rotulo_campo(rotulo_aceite(tipo, versao), erro=erro), key=f"aceite_{tipo}")
     if st.button("Aceitar e continuar", type="primary", key="aceite_enviar"):

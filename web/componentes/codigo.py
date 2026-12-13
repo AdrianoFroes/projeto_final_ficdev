@@ -12,7 +12,9 @@ from datetime import UTC, datetime, timedelta, timezone
 
 TAMANHO_CAMPO = 12
 TENTATIVAS_MAXIMAS = 5  # RF14: 5 tentativas por código
-# Cuiabá não tem horário de verão desde 2019: UTC-4 fixo, sem depender do pacote tzdata.
+# Cuiabá não tem horário de verão desde o Decreto 9.772/2019: UTC-4 fixo. Não usa
+# `ZoneInfo("America/Cuiaba")` porque o `tzdata` não é dependência declarada: chega só no Windows,
+# via pandas, e o deploy (Linux) não garante a base de fusos do sistema.
 FUSO_CUIABA = timezone(timedelta(hours=-4), "America/Cuiaba")
 
 
@@ -28,7 +30,7 @@ def normalizar_codigo(texto: str | None) -> str:
 
 def codigo_valido(texto: str | None) -> bool:
     """True se, depois de normalizado, o código tem exatamente 6 números (schema `CodigoSeisDigitos`)."""
-    return re.fullmatch(r"\d{6}", normalizar_codigo(texto)) is not None
+    return re.fullmatch(r"[0-9]{6}", normalizar_codigo(texto)) is not None  # só ASCII
 
 
 def ler_instante(valor: str) -> datetime:

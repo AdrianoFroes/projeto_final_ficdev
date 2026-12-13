@@ -1,17 +1,19 @@
 """S01 Boas-vindas (RF29). Pública.
 
-Saudação, o que o assistente faz e não faz, cartões dos serviços (`GET /v1/servicos`, sem GERAL),
-perguntas de exemplo (pendentes: o contrato ainda não as fornece, lacuna L15 no handoff #84),
-privacidade e links dos termos. O aviso de protótipo é o último bloco (desenhado pelo `Inicio.py`).
+Saudação, o que o assistente faz e não faz, cartões dos serviços (`GET /v1/servicos`, sem GERAL,
+com `descricao` quando vier), perguntas de exemplo (`Servico.perguntas_exemplo`, só as do catálogo;
+lista vazia → aviso de pendente, dados do Squad Dados na #105), privacidade e leitura dos termos
+(`GET /v1/termos/vigentes`). O aviso de protótipo é o último bloco (desenhado pelo `Inicio.py`).
 
-Dado da API (tag, tipo de atendimento) vai para `st.text`; em rótulo de botão, entra escapado.
+Dado da API (tag, descrição, tipo de atendimento) vai para `st.text`; em rótulo de botão, escapado.
 """
 
 import streamlit as st
 from cliente_api import ErroApi, Servico
 from componentes import sessao
 from componentes.layout import mostrar_erro
-from componentes.termos import links_documentos
+from componentes.sessao import AcaoIntencao
+from componentes.termos import links_documentos, vigentes_ou_nada
 from componentes.texto import escapar_markdown
 
 FAZ = (
@@ -25,6 +27,7 @@ NAO_FAZ = (
     "Não altera cadastro, não concede licença nem progressão",
     "Não substitui os canais oficiais",
 )
+# Pendente enquanto o catálogo não traz `perguntas_exemplo` (Squad Dados, #105).
 TEXTO_PERGUNTAS_PENDENTES = (
     "As perguntas de exemplo vão aparecer aqui quando vierem do acervo, com fonte. "
     "Enquanto isso, entre e escreva sua dúvida no assistente."
@@ -35,8 +38,8 @@ TEXTO_PRIVACIDADE = (
 COLUNAS = 3
 
 
-def _ir_para_entrar(acao: str, servico: Servico) -> None:
-    sessao.guardar_intencao(acao, servico["codigo"])  # type: ignore[arg-type]
+def _ir_para_entrar(acao: AcaoIntencao, servico: Servico, pergunta: str | None = None) -> None:
+    sessao.guardar_intencao(acao, servico["codigo"], pergunta)
     st.switch_page("paginas/publico_entrar.py")
 
 
@@ -44,6 +47,8 @@ def _cartao(servico: Servico) -> None:
     tag = servico["tag"]
     with st.container(border=True):
         st.text(tag)
+        if servico.get("descricao"):
+            st.text(servico["descricao"])
         st.text(servico["tipo_atendimento"])
         rotulo = escapar_markdown(tag)
         if st.button(f"Perguntar sobre {rotulo}", key=f"bv_perguntar_{servico['codigo']}"):
@@ -68,12 +73,13 @@ with acoes[1]:
 faz, nao_faz = st.columns(2)
 with faz, st.container(border=True):
     st.markdown("**O que o assistente faz**")
-    st.markdown("  \n".join(f":material/check: {item}" for item in FAZ))
+    st.markdown("\n".join(f"- {item}" for item in FAZ))  # lista de verdade para o leitor de tela
 with nao_faz, st.container(border=True):
     st.markdown("**O que ele não faz**")
-    st.markdown("  \n".join(f":material/close: {item}" for item in NAO_FAZ))
+    st.markdown("\n".join(f"- {item}" for item in NAO_FAZ))
 
 st.header("Serviços", divider=False)
+servicos: list[Servico] = []
 try:
     with st.spinner("Carregando serviços..."):
         servicos = sessao.cliente().listar_servicos()
@@ -91,8 +97,14 @@ else:
                 _cartao(servico)
 
 st.header("Perguntas de exemplo", divider=False)
-st.info(TEXTO_PERGUNTAS_PENDENTES, icon=":material/schedule:")
+exemplos = [(s, p) for s in servicos for p in s.get("perguntas_exemplo") or []]
+if not exemplos:
+    st.info(TEXTO_PERGUNTAS_PENDENTES, icon=":material/schedule:")
+for indice, (servico, pergunta) in enumerate(exemplos):
+    # A pergunta vem do catálogo: rótulo escapado; vai para o Assistente (#66) depois do login (S04).
+    if st.button(escapar_markdown(pergunta), key=f"bv_exemplo_{servico['codigo']}_{indice}"):
+        _ir_para_entrar("perguntar", servico, pergunta)
 
 st.header("Sua privacidade", divider=False)
 st.write(TEXTO_PRIVACIDADE)
-links_documentos()
+links_documentos(vigentes_ou_nada())

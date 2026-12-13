@@ -28,6 +28,8 @@ Aviso = tuple[TipoAviso, str, str]  # (tipo, texto, código para suporte ou "")
 
 FRASE_OBRIGATORIOS = "Todos os campos são obrigatórios, exceto os marcados com (opcional)."
 MSG_TECNICA = "Não conseguimos falar com o servidor agora. Tente de novo em instantes."
+# 503 `servico-indisponivel` nas telas de entrada (S02–S07): mesmo texto do `ErroApi` para `/v1/auth/`.
+MSG_LOGIN_INDISPONIVEL = "Login temporariamente indisponível. Tente de novo mais tarde."
 
 
 def aviso(tipo: TipoAviso, texto: str, codigo_suporte: str = "") -> Aviso:
@@ -36,8 +38,16 @@ def aviso(tipo: TipoAviso, texto: str, codigo_suporte: str = "") -> Aviso:
 
 
 def aviso_de_erro(erro: ErroApi, padrao: str) -> Aviso:
-    """Aviso para um erro que não é de campo: 429 com o tempo de espera, técnico com o código
-    para suporte, e o texto `padrao` da tela nos demais casos (nunca o `detail` cru da API)."""
+    """Aviso para um erro que não é de campo: 429 com o tempo de espera, 503 `servico-indisponivel`
+    com "Login temporariamente indisponível", técnico com o código para suporte, e o texto `padrao`
+    da tela nos demais casos (nunca o `detail` cru da API).
+
+    O 503 usa `ErroApi.mensagem_amigavel` (rotas `/v1/auth/`); nas outras rotas destas telas (ex.:
+    o aceite da S07 em `/v1/meus-dados/`), o texto é o mesmo, porque o que falta é a entrada.
+    """
+    if erro.tipo_curto == "servico-indisponivel":  # antes de `tecnico`: é um 503
+        texto = erro.mensagem_amigavel if erro.caminho.startswith("/v1/auth/") else MSG_LOGIN_INDISPONIVEL
+        return aviso("erro", texto, erro.codigo_suporte)
     if erro.status == 429:
         return aviso("atencao", erro.mensagem_amigavel)
     if erro.tecnico:
@@ -73,7 +83,7 @@ def mostrar_aviso(valor: Aviso | None) -> None:
     }[tipo]
     componente(texto, icon=icone)
     if codigo:
-        st.caption(f"Código para suporte: {codigo}. Informe este código em Ajuda.")
+        st.caption(f"Código para suporte: {escapar_markdown(codigo)}. Informe este código em Ajuda.")
 
 
 def resumo(erros: Mapping[str, str], rotulos: Mapping[str, str], ordem: Sequence[str]) -> None:
@@ -112,13 +122,14 @@ def campo_codigo(chave: str, erro: str | None = None) -> str:
 
 
 def medidor_senha(avaliacao: AvaliacaoSenha) -> None:
-    """Força em texto + barra, e cada critério com ícone e a palavra "Atendido:" ou "Falta:" (AC-13)."""
+    """Força em texto + barra, e os critérios numa lista Markdown (o leitor de tela anuncia "lista,
+    6 itens"), cada um com ícone e a palavra "Atendido:" ou "Falta:" (AC-13)."""
     st.progress(avaliacao.percentual, text=f"Força da senha: {avaliacao.forca}")
     linhas = [
-        f"{':material/check:' if c.atendido else ':material/close:'} {c.como_texto}"
+        f"- {':material/check:' if c.atendido else ':material/close:'} {c.como_texto}"
         for c in avaliacao.criterios
     ]
-    st.markdown("  \n".join(linhas))
+    st.markdown("\n".join(linhas))
 
 
 def reenvio(desafio: DesafioCodigo, chave: str) -> bool:

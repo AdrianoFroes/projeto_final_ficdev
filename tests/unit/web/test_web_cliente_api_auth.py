@@ -21,7 +21,9 @@ EMAIL_MARIA = "maria.ficticia@exemplo.gov.br"
 EMAIL_TERMOS = "termos.pendentes@exemplo.gov.br"
 SENHA = ClienteMock.SENHA_FICTICIA
 CODIGO = ClienteMock.CODIGO_FICTICIO
-ACEITE = {"termo_uso_versao": "1.0", "politica_privacidade_versao": "1.0"}
+ACEITE = {"termo_uso_versao": "1.1", "politica_privacidade_versao": "1.1"}  # = termos_vigentes.json
+ACEITE_ANTIGO = {"termo_uso_versao": "1.0", "politica_privacidade_versao": "1.0"}
+PONTEIRO_TERMOS = "/paths/~1v1~1termos~1vigentes/get/responses/200/content/application~1json/schema"
 PONTEIRO_LOGIN = "/paths/~1v1~1auth~1login/post/responses/200/content/application~1json/schema"
 PONTEIRO_CONSENTIMENTOS = (
     "/paths/~1v1~1meus-dados~1consentimentos/post/responses/201/content/application~1json/schema"
@@ -224,12 +226,36 @@ def test_conta_com_aceite_pendente_e_aceite(contrato, mock):
         {"tipo": "termo_uso", "versao_vigente": "1.1"},
         {"tipo": "politica_privacidade", "versao_vigente": "1.1"},
     ]
-    assert status(lambda: sessao.titular_aceitar_termos(ACEITE)) == 409  # versão antiga
+    assert status(lambda: sessao.titular_aceitar_termos(ACEITE_ANTIGO)) == 409  # versão antiga
     consentimentos = sessao.titular_aceitar_termos(
         {"termo_uso_versao": "1.1", "politica_privacidade_versao": "1.1"}
     )
     validar(contrato, consentimentos, PONTEIRO_CONSENTIMENTOS)
     assert sessao.auth_eu()["aceites_pendentes"] == []
+
+
+def test_termos_vigentes_do_mock_validos_e_iguais_as_versoes_do_aceite(contrato, mock):
+    termos = mock.catalogo_termos_vigentes()
+    validar(contrato, termos, PONTEIRO_TERMOS)
+    assert {t["tipo"]: t["versao"] for t in termos} == ClienteMock.VERSOES_VIGENTES
+    assert all("FICTÍCIO" in t["texto_markdown"] for t in termos)  # nada de texto institucional
+
+
+def test_cadastro_com_versao_dos_termos_que_nao_e_a_vigente_e_422(mock):
+    with pytest.raises(ErroApi) as erro:
+        mock.auth_cadastrar("Joana Exemplo", CPF_NOVO, "joana@exemplo.gov.br", SENHA, ACEITE_ANTIGO)
+    assert erro.value.status == 422
+    assert [e["campo"] for e in erro.value.erros] == ["aceite_termos"]
+
+
+def test_reenvio_de_desafio_usado_ou_vencido_responde_202_mas_nao_renova(mock, relogio):
+    usado = mock.auth_login(EMAIL_MARIA, SENHA)["desafio"]["desafio_id"]
+    mock.auth_verificar_2fa(usado, CODIGO)
+    vencido = mock.auth_login(EMAIL_MARIA, SENHA)["desafio"]["desafio_id"]
+    relogio.avancar(ClienteMock.VALIDADE_CODIGO_S + 1)
+    for desafio in (usado, vencido):
+        assert mock.auth_reenviar_codigo(desafio)["desafio_id"] == desafio  # mesma resposta
+        assert status(lambda d=desafio: mock.auth_verificar_2fa(d, CODIGO)) == 401
 
 
 def test_aceite_e_consentimentos_exigem_sessao(mock):
@@ -252,7 +278,7 @@ def http(rota) -> ClienteHttp:
         "refresh_token": "r" * 40,
         "refresh_expires_in": 604800,
     }
-    return ClienteHttp("http://api.teste", tokens, transporte=httpx.MockTransport(rota))
+    return ClienteHttp("http://api.teste", lambda: tokens, transporte=httpx.MockTransport(rota))
 
 
 DESAFIO = {
@@ -322,6 +348,18 @@ def test_http_rotas_publicas_sem_token(chamar, caminho, corpo, resposta):
     assert pedidos[0].method == "POST"
     assert pedidos[0].url.path == caminho
     assert json.loads(pedidos[0].content) == corpo
+    assert "Authorization" not in pedidos[0].headers
+
+
+def test_http_termos_vigentes_e_publico_sem_token():
+    pedidos: list[httpx.Request] = []
+
+    def rota(pedido: httpx.Request) -> httpx.Response:
+        pedidos.append(pedido)
+        return httpx.Response(200, json=ClienteMock().catalogo_termos_vigentes())
+
+    assert len(http(rota).catalogo_termos_vigentes()) == 2
+    assert (pedidos[0].method, pedidos[0].url.path) == ("GET", "/v1/termos/vigentes")
     assert "Authorization" not in pedidos[0].headers
 
 

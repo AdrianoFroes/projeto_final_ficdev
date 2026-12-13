@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import cliente_api
+import httpx
 import pytest
 from cliente_api import ClienteMock, ErroApi
 from componentes import codigo as modulo_codigo
@@ -26,6 +27,8 @@ SENHA = ClienteMock.SENHA_FICTICIA
 SENHA_NOVA = "Outra#Senha2027x"
 CODIGO = ClienteMock.CODIGO_FICTICIO
 CORRELACAO = "0b8f3c2e-5d1a-4c6b-9e7f-112233445566"
+PREFIXO = "https://seplag-ia.exemplo.gov.br/problemas/"
+MSG_503 = "Login temporariamente indisponível. Tente de novo mais tarde."
 TEMPO_LIMITE = 10
 
 
@@ -116,7 +119,9 @@ def test_s01_textos_fixos_perguntas_pendentes_e_privacidade():
     assert [h.value for h in at.main.header] == ["Serviços", "Perguntas de exemplo", "Sua privacidade"]
     assert any("perguntas de exemplo vão aparecer aqui" in i.value for i in at.main.info)
     assert any("use só dados fictícios" in m.value for m in at.main.markdown)
-    assert any("ainda está em preparação" in c.value for c in at.main.caption)  # sem link inventado
+    # termos de `GET /v1/termos/vigentes` (MOCK: texto fictício em expansor, sem link inventado)
+    assert [e.label for e in at.main.expander] == ["Ler o termo de uso", "Ler a política de privacidade"]
+    assert not at.main.get("link_button")
     assert [p.label for p in at.main.page_link] == ["Criar conta", "Entrar"]
 
 
@@ -146,12 +151,70 @@ def test_s01_nome_com_markdown_no_botao_e_escapado(monkeypatch):
     assert at.button(key="bv_perguntar_SEP01").label == "Perguntar sobre \\[Link\\]\\(http\\://x\\)"
 
 
-def test_s01_links_dos_termos_quando_publicados(monkeypatch):
-    from componentes import termos
+def termos_vigentes(monkeypatch, *itens) -> None:
+    monkeypatch.setattr(ClienteMock, "catalogo_termos_vigentes", lambda self: [dict(i) for i in itens])
 
-    monkeypatch.setattr(termos, "URLS_DOCUMENTOS", {"termo_uso": "https://exemplo.gov.br/termo"})
+
+TERMO_URL = {"tipo": "termo_uso", "versao": "2.0", "vigente_desde": "2026-12-01", "url": "https://x.br/t"}
+POLITICA_PERIGOSA = {
+    "tipo": "politica_privacidade",
+    "versao": "$1$ <b>x</b>",
+    "vigente_desde": "2026-12-01",
+    "url": "javascript:alert(1)",
+}
+
+
+def test_s01_links_dos_termos_vem_da_api_e_url_estranha_nao_vira_link(monkeypatch):
+    termos_vigentes(monkeypatch, TERMO_URL, POLITICA_PERIGOSA)
     at = abrir()
     assert [b.proto.label for b in at.main.get("link_button")] == ["Ler o termo de uso (abre em outra aba)"]
+    assert any("Não conseguimos carregar o texto" in c.value for c in at.main.caption)
+
+
+def test_s01_termos_fora_do_ar_nao_quebra_a_tela(monkeypatch):
+    def fora(self):
+        raise ErroApi(0, title="Sem conexão", correlation_id=CORRELACAO)
+
+    monkeypatch.setattr(ClienteMock, "catalogo_termos_vigentes", fora)
+    at = abrir()
+    assert any("Não conseguimos carregar o texto" in c.value for c in at.main.caption)
+
+
+def servicos_com(monkeypatch, **extras) -> None:
+    base = {
+        "codigo": "SEP05",
+        "nome": "Licenças",
+        "tag": "Licenças",
+        "tipo_atendimento": "Orientação",
+        "aceita_solicitacao_formal": True,
+    }
+    monkeypatch.setattr(ClienteMock, "listar_servicos", lambda self: [{**base, **extras}])
+
+
+def test_s01_descricao_do_servico_em_st_text(monkeypatch):
+    servicos_com(monkeypatch, descricao="Tire **dúvidas** sobre licenças.")
+    at = abrir()
+    assert "Tire **dúvidas** sobre licenças." in [t.value for t in at.main.text]
+
+
+def test_s01_perguntas_de_exemplo_escapadas_guardam_a_intencao(monkeypatch):
+    perguntas = ["![img](http://x/a.png) quais documentos?", "<script>alert(1)</script> prazo?", "$x$ e $y$?"]
+    servicos_com(monkeypatch, perguntas_exemplo=perguntas)
+    at = abrir()
+    assert not any("perguntas de exemplo vão aparecer aqui" in i.value for i in at.main.info)
+    rotulos = [at.button(key=f"bv_exemplo_SEP05_{i}").label for i in range(3)]
+    assert rotulos == [
+        r"\!\[img\]\(http\://x/a\.png\) quais documentos?",
+        r"\<script\>alert\(1\)\</script\> prazo?",
+        r"\$x\$ e \$y\$?",
+    ]
+    at.button(key="bv_exemplo_SEP05_1").click().run()
+    assert titulo(at) == "Entrar"
+    assert at.session_state["intencao_pos_login"] == {
+        "acao": "perguntar",
+        "servico": "SEP05",
+        "pergunta": perguntas[1],
+    }
 
 
 # ------------------------------------------------------------------ S02 Criar conta
@@ -207,7 +270,7 @@ def test_s02_erros_no_rotulo_e_resumo_antes_do_formulario():
     )
     assert at.text_input(key="cadastro_cpf").value == "111.111.111-11"  # o valor digitado fica
     assert "Erro: Este CPF não é válido. Confira os números." in " ".join(c.value for c in at.main.caption)
-    assert at.checkbox(key="cadastro_aceite").label.startswith("Li e aceito o Termo de uso (versão 1.0)")
+    assert at.checkbox(key="cadastro_aceite").label.startswith("Li e aceito o Termo de uso (versão 1\\.1)")
     assert (
         "erro: Para criar a conta, marque que leu e aceita os termos."
         in at.checkbox(key="cadastro_aceite").label
@@ -272,16 +335,67 @@ def test_s02_422_da_api_aparece_no_campo():
     assert titulo(at) == "Criar conta"
 
 
-def test_s02_409_mostra_mensagem_sem_revelar_e_sem_cpf(monkeypatch):
-    def conflito(self, *args, **kwargs):
-        raise ErroApi(409, title="Conflito", correlation_id=CORRELACAO)
+def test_s02_status_inesperado_cai_na_mensagem_generica_sem_cpf(monkeypatch):
+    def conflito(self, *args, **kwargs):  # fora do contrato do cadastro (não tem 409)
+        raise ErroApi(409, title="Conflito", detail=f"CPF {CPF_NOVO} já existe", correlation_id=CORRELACAO)
 
     monkeypatch.setattr(ClienteMock, "auth_cadastrar", conflito)
     at = preencher_cadastro(abrir(CADASTRO))
     at.button(key="cadastro_enviar").click().run()
-    assert at.main.error[0].value.startswith("Não foi possível criar a conta com estes dados.")
+    assert (
+        at.main.error[0].value == "Não conseguimos criar sua conta agora. Confira os dados e tente de novo."
+    )
     tudo = " ".join(textos_visiveis(at))
     assert CPF_NOVO not in tudo and CPF_NOVO_DIGITOS not in tudo
+    assert "já existe" not in tudo
+
+
+def test_s02_versao_dos_termos_vem_da_api_e_entra_escapada(monkeypatch):
+    termos_vigentes(monkeypatch, TERMO_URL, {**POLITICA_PERIGOSA, "url": "https://x.br/p"})
+    enviados: list = []
+    original = ClienteMock.auth_cadastrar
+
+    def capturar(self, nome, cpf, email, senha, aceite_termos):
+        enviados.append(dict(aceite_termos))
+        vigente = {"termo_uso_versao": "1.1", "politica_privacidade_versao": "1.1"}  # a do MOCK
+        return original(self, nome, cpf, email, senha, vigente)
+
+    monkeypatch.setattr(ClienteMock, "auth_cadastrar", capturar)
+    at = abrir(CADASTRO)
+    assert at.checkbox(key="cadastro_aceite").label == (
+        "Li e aceito o Termo de uso (versão 2\\.0) e a Política de privacidade "
+        "(versão \\$1\\$ \\<b\\>x\\</b\\>)"
+    )
+    at = preencher_cadastro(at)
+    at.button(key="cadastro_enviar").click().run()
+    assert enviados == [{"termo_uso_versao": "2.0", "politica_privacidade_versao": "$1$ <b>x</b>"}]
+    assert titulo(at) == "Confirme seu e-mail"
+
+
+def test_s03_conta_ativada_limpa_o_cadastro_e_oferece_entrar_ou_criar_outra():
+    at = preencher_cadastro(abrir(CADASTRO))
+    at.button(key="cadastro_enviar").click().run()
+    at.text_input(key="cadastro_codigo").input(CODIGO).run()
+    at.button(key="cadastro_confirmar").click().run()
+    assert titulo(at) == "Conta ativada"
+    at.run()  # a limpeza agendada roda no começo da execução seguinte
+    # só a etapa e os dois botões desta tela: nome, e-mail, desafio e CPF mascarado saíram
+    restantes = {k for k in at.session_state if str(k).startswith("cadastro_")}
+    assert restantes <= {"cadastro_etapa", "cadastro_ir_entrar", "cadastro_outra"}
+    at.button(key="cadastro_outra").click().run()
+    assert titulo(at) == "Criar conta"
+    assert at.text_input(key="cadastro_nome").value == ""
+    assert at.text_input(key="cadastro_email").value == ""
+
+
+def test_s03_conta_ativada_botao_entrar_leva_a_s04():
+    at = preencher_cadastro(abrir(CADASTRO))
+    at.button(key="cadastro_enviar").click().run()
+    at.text_input(key="cadastro_codigo").input(CODIGO).run()
+    at.button(key="cadastro_confirmar").click().run()
+    at.button(key="cadastro_ir_entrar").click().run()
+    assert titulo(at) == "Entrar"
+    assert "cadastro_etapa" not in at.session_state
 
 
 def test_s02_erro_tecnico_mostra_codigo_para_suporte(monkeypatch):
@@ -568,3 +682,130 @@ def test_sair_durante_o_aceite_limpa_a_sessao():
     at.button(key="botao_sair").click().run()
     assert "sessao_usuario" not in at.session_state
     assert titulo(at) == "Tire suas dúvidas sobre serviços da SEPLAG-MT"
+
+
+# ------------------------------------------------------------------ S06: minimização (LGPD)
+def test_s06_voltar_para_entrar_apaga_identificacao_e_desafio():
+    at = abrir(ENTRAR)
+    at.button(key="entrar_esqueci").click().run()
+    at.text_input(key="recuperar_login").input(EMAIL_MARIA)
+    at.button(key="recuperar_enviar").click().run()
+    assert at.session_state["entrar_identificacao"] == EMAIL_MARIA
+    at.button(key="recuperar_voltar2").click().run()
+    assert titulo(at) == "Entrar"
+    for chave in ("entrar_identificacao", "entrar_desafio", "entrar_tentativas"):
+        assert chave not in at.session_state, chave
+
+
+# ------------------------------------------------------------------ 503 nas telas de entrada
+def indisponivel(caminho: str):
+    def levantar(self, *args, **kwargs):
+        raise ErroApi(
+            503,
+            type=f"{PREFIXO}servico-indisponivel",
+            title="Serviço indisponível",
+            correlation_id=CORRELACAO,
+            caminho=caminho,
+        )
+
+    return levantar
+
+
+def ir_ao_codigo_do_cadastro(at: AppTest) -> AppTest:
+    preencher_cadastro(at).button(key="cadastro_enviar").click().run()
+    return at.text_input(key="cadastro_codigo").input(CODIGO).run()
+
+
+def ir_a_recuperacao(at: AppTest) -> AppTest:
+    at.button(key="entrar_esqueci").click().run()
+    return at.text_input(key="recuperar_login").input(EMAIL_MARIA).run()
+
+
+def ir_a_nova_senha(at: AppTest) -> AppTest:
+    ir_a_recuperacao(at).button(key="recuperar_enviar").click().run()
+    at.text_input(key="recuperar_codigo").input(CODIGO)
+    at.text_input(key="recuperar_senha").input(SENHA_NOVA)
+    return at.text_input(key="recuperar_senha2").input(SENHA_NOVA).run()
+
+
+@pytest.mark.parametrize(
+    ("tela", "metodo", "caminho", "preparar", "clicar"),
+    [
+        ("S02", "auth_cadastrar", "/v1/auth/cadastro", lambda at: preencher_cadastro(at), "cadastro_enviar"),
+        (
+            "S03",
+            "auth_confirmar_email",
+            "/v1/auth/confirmar-email",
+            ir_ao_codigo_do_cadastro,
+            "cadastro_confirmar",
+        ),
+        ("S04", "auth_login", "/v1/auth/login", None, None),
+        ("S05", "auth_verificar_2fa", "/v1/auth/2fa", None, None),
+        (
+            "S06",
+            "auth_iniciar_recuperacao_senha",
+            "/v1/auth/senha/recuperacao",
+            ir_a_recuperacao,
+            "recuperar_enviar",
+        ),
+        ("S06b", "auth_redefinir_senha", "/v1/auth/senha/redefinicao", ir_a_nova_senha, "recuperar_salvar"),
+        ("S07", "titular_aceitar_termos", "/v1/meus-dados/consentimentos", None, None),
+    ],
+)
+def test_503_servico_indisponivel_mostra_login_indisponivel(
+    monkeypatch, tela, metodo, caminho, preparar, clicar
+):
+    monkeypatch.setattr(ClienteMock, metodo, indisponivel(caminho))
+    if tela == "S04":
+        at = entrar(abrir(ENTRAR), EMAIL_MARIA, SENHA)
+    elif tela == "S05":
+        at = confirmar_codigo(entrar(abrir(ENTRAR), EMAIL_MARIA, SENHA), CODIGO)
+    elif tela == "S07":
+        at = entrar_com_aceite_pendente()
+        at.checkbox(key="aceite_termo_uso").check()
+        at.checkbox(key="aceite_politica_privacidade").check()
+        at.button(key="aceite_enviar").click().run()
+    else:
+        at = preparar(abrir(CADASTRO if tela.startswith(("S02", "S03")) else ENTRAR))
+        at.button(key=clicar).click().run()
+    assert not at.exception
+    assert at.main.error[0].value == MSG_503, tela
+    assert "Código para suporte: 0b8f3c2e. Informe este código em Ajuda." in [
+        c.value for c in at.main.caption
+    ]
+
+
+# ------------------------------------------------------------------ S07: POST e GET separados
+def test_s07_aceite_registrado_mas_sessao_nao_rele_explica_sem_repetir_o_erro(monkeypatch):
+    at = entrar_com_aceite_pendente()
+
+    def fora(self):
+        raise ErroApi(0, title="Sem conexão", correlation_id=CORRELACAO)
+
+    monkeypatch.setattr(ClienteMock, "auth_eu", fora)
+    at.checkbox(key="aceite_termo_uso").check()
+    at.checkbox(key="aceite_politica_privacidade").check()
+    at.button(key="aceite_enviar").click().run()
+    assert not at.exception
+    assert titulo(at) == "Termos atualizados"
+    assert at.main.error[0].value == "Não conseguimos falar com o servidor agora. Tente de novo em instantes."
+    assert "Código para suporte: 0b8f3c2e. Informe este código em Ajuda." in [
+        c.value for c in at.main.caption
+    ]
+
+
+# ------------------------------------------------------------------ sem MOCK: nada fictício na tela
+def test_sem_mock_senha_e_codigo_ficticios_nunca_aparecem(monkeypatch):
+    monkeypatch.delenv("MOCK", raising=False)
+    monkeypatch.setenv("API_URL", "http://127.0.0.1:9")
+
+    def sem_conexao(self, pedido):  # API fora do ar, sem rede de verdade: as telas mostram o erro
+        raise httpx.ConnectError("sem conexão", request=pedido)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", sem_conexao)
+    for pagina in (None, CADASTRO, ENTRAR):
+        at = abrir(pagina)
+        tudo = " ".join(textos_visiveis(at) + [b.label for b in at.button])
+        assert ClienteMock.SENHA_FICTICIA not in tudo, pagina
+        assert ClienteMock.CODIGO_FICTICIO not in tudo, pagina
+        assert "Entrar como (MOCK)" not in [s.label for s in at.selectbox]

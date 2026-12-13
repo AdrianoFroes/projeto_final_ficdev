@@ -64,7 +64,7 @@ def _pedacos_pessoais(nome: str, cpf: str, email: str) -> list[str]:
     usuario = _sem_acento(email).split("@", 1)[0]
     if len(usuario) >= 3:
         pedacos.append(usuario)
-    digitos = re.sub(r"\D", "", cpf)
+    digitos = re.sub(r"[^0-9]", "", cpf)
     if len(digitos) == 11:
         pedacos.append(digitos)
     return pedacos

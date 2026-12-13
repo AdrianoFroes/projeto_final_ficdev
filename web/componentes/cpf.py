@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import re
 
-# Mesmo formato do schema `Cpf` do contrato: 11 dígitos, ou 000.000.000-00.
-_FORMATO = re.compile(r"^(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11})$")
+# Mesmo formato do schema `Cpf` do contrato: 11 dígitos, ou 000.000.000-00. `[0-9]` (e não `\d`)
+# para não aceitar dígitos de outras escritas, como "٣" ou "３", que o `\d` do Python aceita.
+_FORMATO = re.compile(r"([0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}|[0-9]{11})")
 
 
 def normalizar_cpf(texto: str | None) -> str | None:
@@ -19,14 +20,14 @@ def normalizar_cpf(texto: str | None) -> str | None:
     dígitos verificadores: para isso, `cpf_valido`.
     """
     limpo = (texto or "").strip()
-    if not _FORMATO.match(limpo):
+    if not _FORMATO.fullmatch(limpo):
         return None
-    return re.sub(r"\D", "", limpo)
+    return re.sub(r"[^0-9]", "", limpo)
 
 
 def digitos_verificadores(base: str) -> str:
     """Os dois dígitos verificadores dos 9 primeiros dígitos. `ValueError` se `base` não tiver 9 dígitos."""
-    if not re.fullmatch(r"\d{9}", base):
+    if not re.fullmatch(r"[0-9]{9}", base):
         raise ValueError("A base do CPF precisa ter 9 dígitos.")
     numeros = [int(d) for d in base]
     for _ in range(2):

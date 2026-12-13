@@ -26,12 +26,21 @@ funcionam de ponta a ponta, com dados FICTÍCIOS definidos no `ClienteMock` (`we
 | Conta com aceite de termos pendente (S07) | `termos.pendentes@exemplo.gov.br` |
 | Senha das duas contas | `ClienteMock.SENHA_FICTICIA` (mostrada no quadro de teste da página Entrar) |
 | Código de verificação (e-mail, 2FA, recuperação) | `ClienteMock.CODIGO_FICTICIO` = `123456` |
+| Termo de uso e política vigentes | versão `1.1`, texto FICTÍCIO (`web/mock/termos_vigentes.json`) |
 
 O MOCK simula: cadastro com CPF ou e-mail já usado (mesmo 202, sem revelar; o código nunca confere),
 conta ainda não confirmada (401 genérico no login), código errado (401; depois de 5 erros o desafio
 deixa de valer), reenvio antes de 60 s (429), 5 senhas erradas seguidas (429 por 60 s) e senha comum
 (422 no campo da senha). O estado da simulação fica em `st.session_state["mock_estado"]`, sem CPF,
 e-mail ou senha em texto.
+
+Variáveis de ambiente lidas pela web (nenhum segredo):
+
+| Variável | Uso |
+|---|---|
+| `MOCK` | `1` liga os dados fictícios. Recusado (erro `ConfiguracaoInvalida`) com `AMBIENTE=producao`. |
+| `API_URL` | URL base da API (padrão `http://localhost:8000`). Fora de `localhost`/`127.0.0.1`, só `https`. |
+| `AMBIENTE` | O mesmo indicador de `seplag_ia.core.config` (`desenvolvimento`, `teste`, `preview`, `producao`). Defina `producao` no deploy da web. |
 
 Testes: `pytest tests/unit/web -q` (AppTest, sem navegador e sem rede).
 
@@ -40,7 +49,7 @@ Testes: `pytest tests/unit/web -q` (AppTest, sem navegador e sem rede).
 | Caminho | O que é |
 |---|---|
 | `Inicio.py` | Ponto de entrada: preferências e CSS, `st.navigation` (escondido), barra lateral, página atual ou estado de bloqueio, aviso de protótipo. |
-| `cliente_api.py` | **Único** ponto de acesso à API (`httpx`), com `MOCK=1`, renovação do token, `X-Correlation-ID` e erros RFC 7807 em `ErroApi`. |
+| `cliente_api.py` | **Único** ponto de acesso à API (`httpx`), com `MOCK=1`, renovação do token serializada por sessão (lê os tokens do `session_state` a cada chamada; só 400/401/422 no refresh encerram a sessão), `X-Correlation-ID` e erros RFC 7807 em `ErroApi`. |
 | `mock/*.json` | Dados fictícios no formato do `contracts/openapi.yaml` (os testes validam). |
 | `paginas/` | Uma página por arquivo (`publico_*`, `cidadao_*`, `equipe_*`, `gestao_*`, `conta_*`, `ajuda`). |
 | `componentes/navegacao.py` | Mapa página × permissão × seção (fluxos §3). Python puro. |
@@ -49,13 +58,14 @@ Testes: `pytest tests/unit/web -q` (AppTest, sem navegador e sem rede).
 | `componentes/sessao.py` | Chaves do `st.session_state` (tabela no docstring), login, aceite pendente e saída. |
 | `componentes/cpf.py`, `senha.py`, `codigo.py`, `validacao.py`, `texto.py` | Funções puras da entrada (#65): CPF (dígitos verificadores e máscara), medidor de senha, código de 6 dígitos e horário em Cuiabá, validação dos formulários e escape de Markdown para dado da API. |
 | `componentes/entrada.py` | Peças de tela de S02–S07: campo com erro no rótulo, resumo de erros, medidor, reenvio e avisos. |
-| `componentes/termos.py` | Versões do aceite no cadastro e links do termo e da política (pendentes L02/P4, #84). |
+| `componentes/termos.py` | Termo e política vigentes de `GET /v1/termos/vigentes` (lidos uma vez por sessão): versões do aceite (S02, S07) e leitura (link `https` ou texto em expansor). |
 | `componentes/visual.py`, `situacao.py`, `formulario.py`, `graficos.py` | Componentes base do design system (#19). |
 | `estilo/` | Tokens, preferências e CSS do design system. |
 
 Regras: a web não importa `seplag_ia` nem fala com o banco ou com a OpenAI; tokens ficam só em
 `st.session_state` (nunca na URL nem em log); conteúdo de usuário ou de documento é mostrado com
-`st.text`, nunca com `st.markdown`.
+`st.text`, nunca com `st.markdown`. Exceção: `TermoVigente.texto_markdown`, que a API publica para
+ser mostrado formatado (vai para `st.markdown`, sem HTML).
 
 ## Como funciona a navegação
 

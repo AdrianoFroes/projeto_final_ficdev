@@ -10,12 +10,14 @@ Chaves documentadas (todas definidas aqui; nenhuma outra parte da web inventa ch
 | `mensagem_topo` | `(tipo, texto)` mostrado uma vez no topo da área principal + toast (wireframes §1.4). |
 | `ir_para_pagina_inicial` | `True`: o `Inicio.py` vai para a página inicial (depois de entrar ou sair). |
 | `ultimo_correlation_id` | correlation_id da última chamada à API ("código para suporte" na Ajuda). |
+| `sessao_trava_refresh` | `threading.Lock` da sessão: serializa o `POST /v1/auth/refresh` (RNF-SEG-04). |
 | `mock_estado` | Só com `MOCK=1`: contas, desafios e sessões do `ClienteMock` (sem CPF/e-mail/senha). |
-| `intencao_pos_login` | `{"acao", "servico"}` do cartão da S01; para o Assistente (#66) e o pedido (#67). |
+| `intencao_pos_login` | `IntencaoPosLogin` da S01 (cartão ou pergunta de exemplo), para #66 e #67. |
+| `termos_vigentes` | `{tipo: TermoVigente}` de `GET /v1/termos/vigentes`, lido uma vez (`termos.py`). |
 | `cadastro_etapa`, `_desafio`, `_erros`, `_aviso` | Etapas S02–S03 (D3): etapa, desafio, erros, aviso. |
 | `cadastro_rascunho`, `cadastro_cpf_mascarado` | Nome e e-mail para "Voltar e corrigir"; CPF já mascarado. |
 | `entrar_etapa`, `_desafio`, `_tentativas`, `_erros`, `_aviso` | Etapas S04–S06 (D3). |
-| `entrar_identificacao` | CPF ou e-mail digitado na S06 (medidor de senha e reenvio). |
+| `entrar_identificacao` | CPF ou e-mail digitado na S06 (só para o medidor); some ao voltar à S04. |
 | `aceite_aviso`, `aceite_erros` | Aviso do topo e caixas não marcadas da S07. |
 | `campos_a_limpar` | Campos a esvaziar no começo da próxima execução (ex.: senha depois de um 401). |
 | `cadastro_*`, `entrar_*`, `recuperar_*`, `aceite_*` | Campos de S02–S07 (CPF e senhas saem ao fim). |
@@ -31,7 +33,8 @@ acessibilidade e os rascunhos ficam (wireframes §1.5, item 14).
 from __future__ import annotations
 
 import contextlib
-from typing import Literal
+import threading
+from typing import Literal, NotRequired, TypedDict
 
 import streamlit as st
 from cliente_api import (
@@ -54,8 +57,22 @@ CHAVE_CORRELACAO = "ultimo_correlation_id"
 CHAVE_MOCK_ESTADO = "mock_estado"
 CHAVE_INTENCAO = "intencao_pos_login"
 CHAVE_CAMPOS_A_LIMPAR = "campos_a_limpar"
+CHAVE_TERMOS = "termos_vigentes"
+CHAVE_TRAVA_REFRESH = "sessao_trava_refresh"
+
+# Protege só a CRIAÇÃO da trava de cada sessão (setdefault do session_state não é atômico).
+_CRIACAO_TRAVA = threading.Lock()
 
 TipoMensagem = Literal["sucesso", "erro", "info"]
+AcaoIntencao = Literal["perguntar", "pedido_formal"]
+
+
+class IntencaoPosLogin(TypedDict):
+    """O que a pessoa escolheu na S01 antes de entrar (fluxos §4.1)."""
+
+    acao: AcaoIntencao
+    servico: str
+    pergunta: NotRequired[str]  # pergunta de exemplo clicada (texto do catálogo, sem edição)
 
 
 def _guardar_tokens(tokens: Tokens | None) -> None:
@@ -66,15 +83,35 @@ def _guardar_tokens(tokens: Tokens | None) -> None:
         st.session_state[CHAVE_TOKENS] = tokens
 
 
+def _obter_tokens() -> Tokens | None:
+    return st.session_state.get(CHAVE_TOKENS)
+
+
 def _guardar_correlacao(correlation_id: str) -> None:
     st.session_state[CHAVE_CORRELACAO] = correlation_id
 
 
+def _trava_refresh() -> threading.Lock:
+    """A trava de refresh desta sessão (criada na primeira vez; vive e morre com a sessão)."""
+    with _CRIACAO_TRAVA:
+        trava = st.session_state.get(CHAVE_TRAVA_REFRESH)
+        if trava is None:
+            trava = threading.Lock()
+            st.session_state[CHAVE_TRAVA_REFRESH] = trava
+        return trava
+
+
 def cliente() -> ClienteMock | ClienteHttp:
-    """Cliente da API com os tokens da sessão; renovação e correlation_id voltam para a sessão."""
+    """Cliente da API ligado à sessão.
+
+    O cliente não guarda cópia dos tokens: lê `sessao_tokens` a cada chamada, grava a renovação
+    lá e renova dentro da trava da sessão, então vários clientes da mesma página fazem um único
+    refresh (o refresh token é de uso único, RNF-SEG-04).
+    """
     return criar_cliente(
-        st.session_state.get(CHAVE_TOKENS),
-        ao_renovar_tokens=_guardar_tokens,
+        _obter_tokens,
+        guardar_tokens=_guardar_tokens,
+        trava=_trava_refresh(),
         ao_registrar_correlacao=_guardar_correlacao,
         estado_mock=st.session_state.setdefault(CHAVE_MOCK_ESTADO, {}) if modo_mock() else None,
     )
@@ -129,9 +166,12 @@ def concluir_aceite() -> None:
         st.session_state[CHAVE_IR_INICIO] = True
 
 
-def guardar_intencao(acao: Literal["perguntar", "pedido_formal"], servico: str) -> None:
+def guardar_intencao(acao: AcaoIntencao, servico: str, pergunta: str | None = None) -> None:
     """Guarda o que a pessoa escolheu na S01 para depois do login (fluxos §4.1)."""
-    st.session_state[CHAVE_INTENCAO] = {"acao": acao, "servico": servico}
+    intencao: IntencaoPosLogin = {"acao": acao, "servico": servico}
+    if pergunta:
+        intencao["pergunta"] = pergunta
+    st.session_state[CHAVE_INTENCAO] = intencao
 
 
 def agendar_limpeza(*chaves: str) -> None:

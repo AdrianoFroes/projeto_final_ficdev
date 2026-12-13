@@ -2,14 +2,17 @@
 
 Duas etapas da mesma página, controladas por `st.session_state` (D3): S02 dados → S03 código do
 e-mail → conta ativada. A validação daqui só avisa cedo; a API é a autoridade (422 por campo).
-O cadastro responde 202 mesmo se o CPF ou o e-mail já existem (sem enumeração, fluxos §4.1).
-Depois do envio, o CPF e as senhas saem da sessão e o CPF só aparece mascarado.
+O cadastro responde 202 mesmo se o CPF ou o e-mail já existem (sem enumeração, fluxos §4.1); o
+contrato não tem 409 aqui, então status inesperado cai na mensagem genérica, sem citar CPF.
+Depois do envio, o CPF e as senhas saem da sessão e o CPF só aparece mascarado. Depois de
+"Conta ativada", nome, e-mail, desafio e CPF mascarado também saem.
+As versões do aceite vêm de `GET /v1/termos/vigentes` (`componentes/termos.py`).
 
 Sem `st.form`: o medidor de força precisa atualizar quando o campo da senha perde o foco.
 """
 
 import streamlit as st
-from cliente_api import ErroApi
+from cliente_api import DesafioCodigo, ErroApi
 from componentes import sessao
 from componentes.codigo import normalizar_codigo, pode_reenviar
 from componentes.cpf import mascarar_cpf
@@ -29,7 +32,14 @@ from componentes.entrada import (
 )
 from componentes.formulario import rotulo_campo
 from componentes.senha import TAMANHO_MAXIMO, avaliar_senha
-from componentes.termos import NOMES, VERSOES_ACEITE_CADASTRO, links_documentos
+from componentes.termos import (
+    TermosIncompletos,
+    links_documentos,
+    rotulo_versao,
+    versoes_aceite,
+    versoes_vigentes,
+    vigentes_ou_nada,
+)
 from componentes.validacao import validar_cadastro, validar_codigo
 
 ETAPA = "cadastro_etapa"
@@ -60,10 +70,6 @@ CAMPOS_API = {
     "politica_privacidade_versao": "aceite",
     "codigo": "codigo",
 }
-MSG_409 = (
-    "Não foi possível criar a conta com estes dados. Se você já tem conta, use Entrar ou "
-    '"Esqueci minha senha".'
-)
 MSG_FALHA_CADASTRO = "Não conseguimos criar sua conta agora. Confira os dados e tente de novo."
 MSG_CODIGO_401 = "Código incorreto ou vencido. Confira o e-mail ou peça um novo."
 MSG_FALHA_CODIGO = "Não conseguimos conferir o código agora. Tente de novo."
@@ -76,17 +82,21 @@ def _criar_conta(nome: str, cpf: str, email: str, senha: str, senha2: str, aceit
         return
     try:
         with st.spinner("Criando sua conta..."):
+            aceite_termos = versoes_aceite(versoes_vigentes())
             desafio = sessao.cliente().auth_cadastrar(
-                nome.strip(), cpf.strip(), email.strip(), senha, VERSOES_ACEITE_CADASTRO
+                nome.strip(), cpf.strip(), email.strip(), senha, aceite_termos
             )
+    except TermosIncompletos:
+        st.session_state[AVISO] = aviso("erro", MSG_FALHA_CADASTRO)
+        return
     except ErroApi as erro:
         if erro.status == 422:
             st.session_state[ERROS] = erros_da_api(erro, CAMPOS_API)
+            if "aceite" in st.session_state[ERROS]:
+                st.session_state.pop(sessao.CHAVE_TERMOS, None)  # versão mudou: relê os termos
             if not st.session_state[ERROS]:
                 st.session_state[AVISO] = aviso("erro", MSG_FALHA_CADASTRO)
-        elif erro.status == 409:
-            st.session_state[AVISO] = aviso("erro", MSG_409)
-        else:
+        else:  # 429, 503 e técnicos; qualquer outro status: texto genérico, sem CPF
             st.session_state[AVISO] = aviso_de_erro(erro, MSG_FALHA_CADASTRO)
         return
     st.session_state.update(
@@ -152,16 +162,20 @@ def _etapa_dados() -> None:
         autocomplete="new-password",
         max_chars=TAMANHO_MAXIMO,
     )
-    versoes = (
-        f"{NOMES['termo_uso']} (versão {VERSOES_ACEITE_CADASTRO['termo_uso_versao']}) e a "
-        f"{NOMES['politica_privacidade']} (versão {VERSOES_ACEITE_CADASTRO['politica_privacidade_versao']})"
-    )
+    documentos = vigentes_ou_nada()
+    if documentos and all(t in documentos for t in ("termo_uso", "politica_privacidade")):
+        versoes = (
+            f"{rotulo_versao('termo_uso', documentos['termo_uso']['versao'])} e a "
+            f"{rotulo_versao('politica_privacidade', documentos['politica_privacidade']['versao'])}"
+        )
+    else:  # sem a lista: o envio tenta ler de novo e explica se falhar
+        versoes = "Termo de uso e a Política de privacidade"
     aceite = st.checkbox(
         rotulo_campo(f"Li e aceito o {versoes}", erro=erros.get("aceite")), key="cadastro_aceite"
     )
     if erros.get("aceite"):
         st.caption(f":material/error: Erro: {erros['aceite']}")
-    links_documentos()
+    links_documentos(documentos)
     if st.button("Criar conta", type="primary", key="cadastro_enviar"):
         _criar_conta(nome, cpf, email, senha, senha2, aceite)
         st.rerun()
@@ -211,12 +225,16 @@ def _confirmar(desafio_id: str, codigo: str) -> None:
         else:
             st.session_state[AVISO] = aviso_de_erro(erro, MSG_FALHA_CODIGO)
         return
+    # Conta ativada: nada do cadastro fica na sessão (minimização, LGPD); só a etapa final.
+    for chave in (DESAFIO, ERROS, AVISO, RASCUNHO, CPF_MASCARADO):
+        st.session_state.pop(chave, None)
+    sessao.agendar_limpeza("cadastro_nome", "cadastro_email", "cadastro_codigo")
     st.session_state[ETAPA] = "concluido"
 
 
-def _reenviar(desafio: dict) -> None:
+def _reenviar(desafio: DesafioCodigo) -> None:
     if not pode_reenviar(desafio["reenvio_disponivel_em"]):
-        st.session_state[AVISO] = aviso_reenvio_cedo(desafio)  # type: ignore[arg-type]
+        st.session_state[AVISO] = aviso_reenvio_cedo(desafio)
         return
     try:
         novo = sessao.cliente().auth_reenviar_codigo(desafio["desafio_id"])
@@ -230,7 +248,13 @@ def _reenviar(desafio: dict) -> None:
 def _etapa_concluida() -> None:
     st.title("Conta ativada")
     st.success("Conta ativada. Agora é só entrar.", icon=":material/check_circle:")
-    st.page_link("paginas/publico_entrar.py", label="Entrar", icon=":material/login:")
+    # Os dois caminhos saem da etapa final: voltar a "Criar conta" começa do zero.
+    if st.button("Entrar", type="primary", key="cadastro_ir_entrar", icon=":material/login:"):
+        st.session_state.pop(ETAPA, None)
+        st.switch_page("paginas/publico_entrar.py")
+    if st.button("Criar outra conta", key="cadastro_outra", icon=":material/person_add:"):
+        st.session_state.pop(ETAPA, None)
+        st.rerun()
 
 
 sessao.aplicar_limpeza()

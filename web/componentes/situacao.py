@@ -1,8 +1,14 @@
 """Rótulos de situação da solicitação e de faixa de SLA (fluxos §6). Python puro, sem Streamlit.
 
-Ícone e texto sempre juntos: a cor é só reforço (RNF-UX-01, WCAG 1.4.1). Os nomes de situação são
-os do contrato (`SituacaoSolicitacao`, docs/01 §10). O solicitante nunca vê um estado interno de
-revisão: todos aparecem como "Em análise" (RF06, RF19).
+Ícone e texto sempre juntos: a cor é só reforço (RNF-UX-01, WCAG 1.4.1).
+
+- Equipe: recebe `SituacaoSolicitacao` (os 11 estados de docs/01 §10) e vê o nome técnico com
+  rótulo legível (fluxos §6.2).
+- Solicitante: desde o contrato 1.3.0 a API manda só a `SituacaoPublica` (ADR-006): `recebida`,
+  `em_processamento`, `aguardando_complementacao`, `respondida`, `cancelada` e
+  `cancelada_por_decurso`. As entradas dos estados internos (`aguardando_revisao`, `em_correcao`,
+  `reprovada`, `erro_processamento`, `aprovada`) ficam em `_SOLICITANTE` só como DEFESA: se um
+  estado interno escapar, ele aparece como "Em análise" e nunca com o nome técnico (RF06, RF19).
 """
 
 from __future__ import annotations
