@@ -45,10 +45,12 @@ ROTULO_SAIR = "Sair da conta"
 # Abas antes do login (protótipo): rótulo da aba -> página.
 ABAS_PORTAL: tuple[tuple[str, DefinicaoPagina], ...] = (("Início", POR_URL["boas-vindas"]), ("Ajuda", AJUDA))
 # Papel do contrato -> nome mostrado no menu lateral.
+# Na interface valem as 3 visões do protótipo e do PDF (Cidadão, Analista, Gestor): atendente e
+# revisor aparecem como "Analista". Os papéis e permissões da API não mudam (docs/01 §5, #124).
 NOME_PAPEL: dict[str, str] = {
     "solicitante": "Cidadão",
-    "atendente": "Atendente",
-    "revisor": "Revisor",
+    "atendente": "Analista",
+    "revisor": "Analista",
     "gestor": "Gestor",
     "auditor": "Auditor",
     "curador_acervo": "Curador do acervo",
@@ -65,7 +67,8 @@ def rotulo_sino(nao_lidas: int | None) -> str:
 
 def nome_perfil(papeis: Collection[str]) -> str:
     """Perfis da pessoa, por extenso, separados por " · " (papel desconhecido: o próprio código)."""
-    return " · ".join(NOME_PAPEL.get(p, p.replace("_", " ").capitalize()) for p in papeis)
+    nomes = [NOME_PAPEL.get(p, p.replace("_", " ").capitalize()) for p in papeis]
+    return " · ".join(dict.fromkeys(nomes))  # sem repetir (atendente + revisor = um só "Analista")
 
 
 def _contar_nao_lidas() -> int | None:

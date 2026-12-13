@@ -137,18 +137,24 @@ def aceites_pendentes() -> list[AceitePendente]:
 
 
 VARIAVEL_PERFIL_MOCK = "MOCK_ENTRAR_COMO"
+# As 3 visões da demonstração (protótipo e PDF) → papel do contrato. O analista é o revisor, que
+# edita a minuta e aprova (docs/01 §5); o atendente segue disponível pelo nome do papel.
+VISOES_MOCK: dict[str, str] = {"cidadao": "solicitante", "analista": "revisor", "gestor": "gestor"}
 CHAVE_MOCK_AUTOMATICO = "mock_entrada_automatica_feita"
 
 
 def entrar_automatico_mock(ambiente: Mapping[str, str] | None = None) -> bool:
     """Atalho de desenvolvimento: com `MOCK=1` e `MOCK_ENTRAR_COMO=<perfil>`, entra sozinho.
 
+    Aceita as visões `cidadao`, `analista` e `gestor` ou o nome de um papel do contrato.
+
     Só no MOCK (que é recusado com `AMBIENTE=producao`) e uma vez por sessão do navegador: depois de
     "Sair da conta" a pessoa continua fora. Perfil desconhecido é ignorado (fica a tela pública).
     Devolve True quando abriu a sessão.
     """
     env = os.environ if ambiente is None else ambiente
-    perfil = env.get(VARIAVEL_PERFIL_MOCK, "").strip()
+    pedido = env.get(VARIAVEL_PERFIL_MOCK, "").strip().lower()
+    perfil = VISOES_MOCK.get(pedido, pedido)
     if (
         not perfil
         or not modo_mock(env)

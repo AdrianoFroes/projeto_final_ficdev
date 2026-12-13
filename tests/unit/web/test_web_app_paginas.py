@@ -289,3 +289,29 @@ def test_s20_textos_fixos_do_wireframe():
         "Ouvir cada resposta automaticamente",
         "Esperar a resposta completa para exibir",
     ]
+
+
+# ------------------------------------------------------------------ 3 visões (Cidadão, Analista, Gestor)
+def test_nome_do_perfil_usa_as_tres_visoes_do_prototipo():
+    from componentes.layout import nome_perfil
+
+    assert nome_perfil(["solicitante"]) == "Cidadão"
+    assert nome_perfil(["atendente"]) == "Analista"
+    assert nome_perfil(["atendente", "revisor"]) == "Analista"
+    assert nome_perfil(["gestor"]) == "Gestor"
+
+
+@pytest.mark.parametrize(
+    ("visao", "papel", "titulo"),
+    [
+        ("cidadao", "solicitante", "Assistente virtual"),
+        ("analista", "revisor", "Fila de atendimento"),
+        ("gestor", "gestor", "Fila de atendimento"),
+    ],
+)
+def test_entrada_automatica_aceita_as_tres_visoes(monkeypatch, visao, papel, titulo):
+    monkeypatch.setenv("MOCK_ENTRAR_COMO", visao)
+    at = AppTest.from_file(INICIO, default_timeout=TEMPO_LIMITE).run()
+    assert not at.exception
+    assert at.session_state["sessao_usuario"]["papeis"] == [papel]
+    assert [t.value for t in at.title] == [titulo]
