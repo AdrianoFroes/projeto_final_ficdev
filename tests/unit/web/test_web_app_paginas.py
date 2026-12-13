@@ -18,6 +18,13 @@ INICIO = str(Path(__file__).resolve().parents[3] / "web" / "Inicio.py")
 NAO_LIDAS = {"solicitante": 2}  # web/mock/notificacoes.json; quem tem fila:ver soma 1 da equipe
 TEMPO_LIMITE = 10  # s por execução do AppTest
 PAGINAS_DE_ENTRADA = {"Boas-vindas", "Entrar", "Criar conta", "Aceitar convite"}
+TITULO_BOAS_VINDAS = "Tire suas dúvidas sobre serviços da SEPLAG-MT"  # wireframes S01
+# Telas já construídas (#65): título do wireframe no lugar do nome da página e sem "Em construção".
+TITULO_PRONTA = {
+    "paginas/publico_boas_vindas.py": TITULO_BOAS_VINDAS,
+    "paginas/publico_entrar.py": "Entrar",
+    "paginas/publico_cadastro.py": "Criar conta",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -60,12 +67,16 @@ def test_todas_as_paginas_renderizam_para_cada_perfil(perfil):
         at.switch_page(definicao.arquivo).run()
         contexto = f"{perfil or 'anonimo'} em {definicao.arquivo}"
         assert not at.exception, contexto
-        assert [t.value for t in at.title] == [definicao.titulo], contexto
-        assert at.main.caption[-1].value.endswith(TEXTO_AVISO_PROTOTIPO), contexto
         estado = esperado_ao_abrir(perfil, definicao.titulo)
+        pronta = estado == "permitido" and definicao.arquivo in TITULO_PRONTA
+        titulo = TITULO_PRONTA[definicao.arquivo] if pronta else definicao.titulo
+        assert [t.value for t in at.title] == [titulo], contexto
+        assert at.main.caption[-1].value.endswith(TEXTO_AVISO_PROTOTIPO), contexto
         avisos = [w.value for w in at.warning]
         infos = [i.value for i in at.info]
-        if estado == "permitido":
+        if pronta:
+            assert not any(i.startswith("Em construção") for i in infos), contexto
+        elif estado == "permitido":
             assert any(i.startswith("Em construção — issue #") for i in infos), contexto
             assert TEXTO_SEM_PERMISSAO not in avisos, contexto
         elif estado == "sem_permissao":
@@ -103,11 +114,11 @@ def test_barra_lateral_antes_do_login():
     at = abrir()
     assert links_da_barra(at) == ["Boas-vindas", "Entrar", "Criar conta", "Ajuda"]
     assert len(at.sidebar.button) == 0  # sem Sair
-    assert [t.value for t in at.title] == ["Boas-vindas"]
-    nomes = [t.value for t in at.main.text]
-    assert "• Concursos públicos" in nomes
-    assert not any("Sobre a SEPLAG" in n for n in nomes)  # GERAL não vira cartão
-    assert not any("Concursos" in m.value for m in at.main.markdown)  # nome da API nunca em markdown
+    assert [t.value for t in at.title] == [TITULO_BOAS_VINDAS]
+    textos = [t.value for t in at.main.text]
+    assert "Concursos" in textos  # título do cartão = Servico.tag, em st.text
+    assert "Geral" not in textos  # GERAL não vira cartão
+    assert not any("Concursos" in m.value for m in at.main.markdown)  # dado da API nunca em markdown
 
 
 def test_sino_sem_numero_quando_a_contagem_falha(monkeypatch):
@@ -159,7 +170,7 @@ def test_sair_limpa_a_sessao_e_volta_para_boas_vindas():
     assert not at.exception
     assert "sessao_tokens" not in at.session_state
     assert "sessao_usuario" not in at.session_state
-    assert [t.value for t in at.title] == ["Boas-vindas"]
+    assert [t.value for t in at.title] == [TITULO_BOAS_VINDAS]
     assert at.success[0].value == "Você saiu da sua conta."
     assert links_da_barra(at) == ["Boas-vindas", "Entrar", "Criar conta", "Ajuda"]
 

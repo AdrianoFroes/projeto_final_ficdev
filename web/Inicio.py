@@ -9,6 +9,7 @@ Fluxo de cada execução:
    permissão aberta por link mostre o estado "sem permissão" em vez de sumir;
 3. barra lateral na ordem D5, com o menu montado pelas permissões de `GET /v1/auth/eu` (D1);
 4. a página escolhida, ou o estado de bloqueio (sem permissão, precisa entrar, já conectado);
+   com aceite de termos pendente, a única página é Entrar, que mostra a S07 (fluxos §3.2);
 5. aviso de protótipo como último bloco da área principal.
 """
 
@@ -18,7 +19,7 @@ import streamlit as st
 from componentes import sessao
 from componentes.acessibilidade import sincronizar_preferencias
 from componentes.layout import barra_lateral, mostrar_bloqueio, mostrar_mensagem_topo
-from componentes.navegacao import PAGINAS, acesso, pagina_inicial
+from componentes.navegacao import ENTRAR, PAGINAS, acesso, pagina_inicial
 from componentes.visual import aplicar_estilo, aviso_prototipo
 
 prefs = sincronizar_preferencias(st.query_params, st.session_state)
@@ -44,10 +45,14 @@ if sessao.consumir_ir_inicio():
 
 definicao_atual = next(d for d in PAGINAS if paginas[d.arquivo] is atual)
 
+aceite_pendente = bool(sessao.aceites_pendentes())
+if aceite_pendente and definicao_atual is not ENTRAR:
+    st.switch_page(paginas[ENTRAR.arquivo])  # S07 é o único destino até o aceite
+
 barra_lateral(paginas, usuario, prefs)
 mostrar_mensagem_topo()
 
-situacao = acesso(definicao_atual, permissoes)
+situacao = "permitido" if aceite_pendente else acesso(definicao_atual, permissoes)
 if situacao == "permitido":
     atual.run()
 else:
