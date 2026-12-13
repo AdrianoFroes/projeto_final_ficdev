@@ -95,22 +95,21 @@ def indice(at: AppTest, tipo: str, condicao) -> int:
 
 # ------------------------------------------------------------------ S01 Boas-vindas
 def test_s01_cartoes_sem_geral_e_sem_markdown_com_dado_da_api():
+    # Protótipo (#124): o cartão é o botão "perguntar" com o nome do serviço; sem descrição nem tipo.
     at = abrir()
     servicos = ClienteMock().listar_servicos()
     tags = [s["tag"] for s in servicos if s["codigo"] != "GERAL"]
+    perguntar = [b for b in at.main.button if b.key and b.key.startswith("bv_perguntar_")]
+    assert [b.label for b in perguntar] == tags  # GERAL não vira cartão
+    assert all(b.help.startswith(f"Perguntar sobre {t}") for b, t in zip(perguntar, tags, strict=True))
     textos = [t.value for t in at.main.text]
-    assert all(tag in textos for tag in tags)
-    assert "Geral" not in textos
-    # Tipo de atendimento fora do cartão (texto técnico; tela mais limpa, #124)
-    assert not any(s["tipo_atendimento"] in textos for s in servicos if s["codigo"] != "GERAL")
+    assert not any(s["tipo_atendimento"] in textos for s in servicos)
     markdown = " ".join(m.value for m in at.main.markdown)
     assert not any(tag in markdown for tag in tags)
-    rotulos = [b.label for b in at.main.button]
-    assert [r for r in rotulos if r.startswith("Perguntar sobre")] == [f"Perguntar sobre {t}" for t in tags]
-    formais = [s["tag"] for s in servicos if s["aceita_solicitacao_formal"] and s["codigo"] != "GERAL"]
-    assert [r for r in rotulos if r.startswith("Fazer pedido formal")] == [
-        f"Fazer pedido formal: {t}" for t in formais
-    ]
+    formais = [s for s in servicos if s["aceita_solicitacao_formal"] and s["codigo"] != "GERAL"]
+    pedidos = [b for b in at.main.button if b.key and b.key.startswith("bv_pedido_")]
+    assert [b.label for b in pedidos] == ["Pedido formal"] * len(formais)
+    assert [b.help for b in pedidos] == [f"Fazer pedido formal: {s['tag']}" for s in formais]
 
 
 def test_s01_textos_fixos_perguntas_pendentes_e_privacidade():
@@ -150,8 +149,7 @@ def test_s01_nome_com_markdown_no_botao_e_escapado(monkeypatch):
 
     monkeypatch.setattr(ClienteMock, "listar_servicos", servicos)
     at = abrir()
-    assert "[Link](http://x)" in [t.value for t in at.main.text]
-    assert at.button(key="bv_perguntar_SEP01").label == "Perguntar sobre \\[Link\\]\\(http\\://x\\)"
+    assert at.button(key="bv_perguntar_SEP01").label == "\\[Link\\]\\(http\\://x\\)"
 
 
 def termos_vigentes(monkeypatch, *itens) -> None:
@@ -194,10 +192,11 @@ def servicos_com(monkeypatch, **extras) -> None:
     monkeypatch.setattr(ClienteMock, "listar_servicos", lambda self: [{**base, **extras}])
 
 
-def test_s01_descricao_do_servico_em_st_text(monkeypatch):
+def test_s01_descricao_do_servico_vai_escapada_na_dica_do_cartao(monkeypatch):
     servicos_com(monkeypatch, descricao="Tire **dúvidas** sobre licenças.")
     at = abrir()
-    assert "Tire **dúvidas** sobre licenças." in [t.value for t in at.main.text]
+    dicas = [b.help for b in at.main.button if b.key and b.key.startswith("bv_perguntar_")]
+    assert any(d.endswith(". Tire \\*\\*dúvidas\\*\\* sobre licenças\\.") for d in dicas)
 
 
 def test_s01_perguntas_de_exemplo_escapadas_guardam_a_intencao(monkeypatch):

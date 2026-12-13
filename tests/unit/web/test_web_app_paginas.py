@@ -137,9 +137,9 @@ def test_moldura_antes_do_login():
     assert ROTULO_ACESSAR in [p.value for p in at.main.page_link]
     assert not [b for b in at.button if b.key == "botao_sair"]  # sem Sair
     assert [t.value for t in at.title] == [TITULO_BOAS_VINDAS]
-    textos = [t.value for t in at.main.text]
-    assert "Concursos" in textos  # título do cartão = Servico.tag, em st.text
-    assert "Geral" not in textos  # GERAL não vira cartão
+    cartoes = [b.label for b in at.main.button if b.key and b.key.startswith("bv_perguntar_")]
+    assert "Concursos" in cartoes  # o cartão é o botão com o nome do serviço (#124)
+    assert "Geral" not in cartoes  # GERAL não vira cartão
     assert not any("Concursos" in m.value for m in at.main.markdown)  # dado da API nunca em markdown
 
 

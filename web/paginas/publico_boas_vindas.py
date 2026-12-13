@@ -8,7 +8,7 @@ lista vazia → aviso de pendente, dados do Squad Dados na #105), privacidade e 
 Visual do protótipo aprovado (#124): destaque, grade de cartões com ícone, painel "Precisa de ajuda?"
 e as seções obrigatórias (RF29) em painéis brancos (`componentes/portal.py`).
 
-Dado da API (tag, descrição) vai para `st.text`; em rótulo de botão, escapado.
+Dado da API (tag) vai escapado no rótulo do botão do cartão.
 """
 
 import streamlit as st
@@ -46,28 +46,34 @@ def _ir_para_entrar(acao: AcaoIntencao, servico: Servico, pergunta: str | None =
     st.switch_page("paginas/publico_entrar.py")
 
 
-def _cartao(servico: Servico) -> None:
-    """Cartão do protótipo: ícone, nome, descrição curta e as duas ações (item 7, #124).
+def _dica(servico: Servico, rotulo: str) -> str:
+    """Dica do cartão (passar o mouse ou focar): a ação e, se vier, a descrição do serviço, escapada."""
+    descricao = servico.get("descricao")
+    return f"Perguntar sobre {rotulo}" + (f". {escapar_markdown(descricao)}" if descricao else "")
 
-    O tipo de atendimento não aparece: é texto técnico (ex.: "RAG") e deixava o cartão carregado.
+
+def _cartao(servico: Servico) -> None:
+    """Cartão do protótipo (`.tile`): o cartão inteiro é o botão "perguntar" (ícone + nome).
+
+    Só os serviços que aceitam pedido formal ganham o link pequeno "Pedido formal" (item 7, #124).
+    A descrição vai para a dica do cartão; o tipo de atendimento fica fora (grade sem poluição).
+    O nome vem da API: no rótulo do botão vai escapado (nunca vira markdown).
     """
     codigo = servico["codigo"]
-    tag = servico["tag"]
+    rotulo = escapar_markdown(servico["tag"])
     with cartao(codigo):
-        st.markdown(icone_servico(codigo))  # só o ícone: dado da API nunca vai para markdown
-        with st.container(key=f"sx_nome_{codigo}"):
-            st.text(tag)
-        if servico.get("descricao"):
-            with st.container(key=f"sx_desc_{codigo}"):
-                st.text(servico["descricao"])
-        rotulo = escapar_markdown(tag)
-        with st.container(key=f"sx_acoes_{codigo}"):
-            if st.button(f"Perguntar sobre {rotulo}", key=f"bv_perguntar_{codigo}", type="tertiary"):
-                _ir_para_entrar("perguntar", servico)
-            if servico["aceita_solicitacao_formal"] and st.button(
-                f"Fazer pedido formal: {rotulo}", key=f"bv_pedido_{codigo}", type="tertiary"
-            ):
-                _ir_para_entrar("pedido_formal", servico)
+        if st.button(
+            rotulo,
+            key=f"bv_perguntar_{codigo}",
+            icon=icone_servico(codigo),
+            help=_dica(servico, rotulo),
+            width="stretch",
+        ):
+            _ir_para_entrar("perguntar", servico)
+        if servico["aceita_solicitacao_formal"] and st.button(
+            "Pedido formal", key=f"bv_pedido_{codigo}", type="tertiary", help=f"Fazer pedido formal: {rotulo}"
+        ):
+            _ir_para_entrar("pedido_formal", servico)
 
 
 with destaque():
