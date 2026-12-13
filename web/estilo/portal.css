@@ -541,3 +541,48 @@
     padding: 1.25rem 1rem 1.5rem;
   }
 }
+
+/* ---------- Tabela de solicitações (protótipo: table dentro de .panel; S15, #67) ---------- */
+/* Cada linha é um bloco horizontal: Protocolo, Serviço, Situação e o botão claro "Consultar ‹protocolo›". */
+.st-key-sx_painel_tabela {
+  gap: 0;
+  overflow-x: auto;
+}
+.st-key-sx_tabela_cabecalho,
+[class*="st-key-sx_linha_"] {
+  gap: 0.875rem;
+  padding: 0.8125rem 0.4375rem; /* 13px 7px do protótipo */
+  border-bottom: 1px solid var(--sx-borda-suave);
+  flex-wrap: nowrap;
+}
+.st-key-sx_tabela_cabecalho > *,
+[class*="st-key-sx_linha_"] > * {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+}
+/* Coluna do botão: largura fixa, igual no cabeçalho (vazio) e nas linhas, para alinhar as colunas. */
+[class*="st-key-sx_linha_"] > :last-child {
+  flex: 0 0 15rem !important;
+}
+.st-key-sx_tabela_cabecalho {
+  padding-right: calc(15rem + 0.875rem + 0.4375rem);
+}
+.stApp .st-key-sx_tabela_cabecalho p {
+  font-size: var(--sx-tipo-pequeno);
+  color: var(--sx-texto-suave);
+}
+[class*="st-key-sx_linha_"] > :last-child button {
+  width: 100%;
+}
+@media (max-width: 640px) {
+  /* No celular a linha quebra: o botão desce para baixo dos dados. */
+  [class*="st-key-sx_linha_"] {
+    flex-wrap: wrap;
+  }
+  [class*="st-key-sx_linha_"] > :last-child {
+    flex: 1 0 100% !important;
+  }
+  .st-key-sx_tabela_cabecalho {
+    display: none !important;
+  }
+}

@@ -12,20 +12,16 @@ from componentes.layout import ABAS_PORTAL, ROTULO_ACESSAR, TEXTO_PRECISA_ENTRAR
 from componentes.navegacao import PAGINAS
 from componentes.sessao import entrar_automatico_mock
 from componentes.visual import TEXTO_AVISO_PROTOTIPO
-from mapa_fluxos import PAGINA_INICIAL_D4, menu_esperado
+from mapa_fluxos import PAGINA_INICIAL_D4, TELAS_PRONTAS, menu_esperado
 from streamlit.testing.v1 import AppTest
 
 INICIO = str(Path(__file__).resolve().parents[3] / "web" / "Inicio.py")
 NAO_LIDAS = {"solicitante": 2}  # web/mock/notificacoes.json; quem tem fila:ver soma 1 da equipe
 TEMPO_LIMITE = 10  # s por execução do AppTest
 PAGINAS_DE_ENTRADA = {"Boas-vindas", "Entrar", "Criar conta", "Aceitar convite"}
-TITULO_BOAS_VINDAS = "Tire suas dúvidas sobre serviços da SEPLAG-MT"  # wireframes S01
-# Telas já construídas (#65): título do wireframe no lugar do nome da página e sem "Em construção".
-TITULO_PRONTA = {
-    "paginas/publico_boas_vindas.py": TITULO_BOAS_VINDAS,
-    "paginas/publico_entrar.py": "Entrar",
-    "paginas/publico_cadastro.py": "Criar conta",
-}
+TITULO_BOAS_VINDAS = TELAS_PRONTAS["paginas/publico_boas_vindas.py"]  # wireframes S01
+# Telas já construídas (#65, #67): título do wireframe no lugar do nome da página e sem "Em construção".
+TITULO_PRONTA = TELAS_PRONTAS
 
 
 @pytest.fixture(autouse=True)
