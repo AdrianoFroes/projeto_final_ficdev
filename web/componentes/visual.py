@@ -16,7 +16,8 @@ from estilo.preferencias import PreferenciasAcessibilidade
 from componentes.formulario import resumo_erros
 from componentes.situacao import Publico, RotuloVisual, rotulo_situacao, rotulo_sla
 
-TEXTO_AVISO_PROTOTIPO = "Protótipo acadêmico • Dados fictícios • Não é um canal oficial da SEPLAG-MT."
+# Texto exato da ADR-008: no selo do cabeçalho (ao lado da logo) e no rodapé de toda página.
+TEXTO_AVISO_PROTOTIPO = "Atenção: Protótipo acadêmico — não é canal oficial da SEPLAG-MT."
 
 # Token de cor -> nome de cor do st.badge (as cores vêm do tema em .streamlit/config.toml).
 _COR_BADGE = {"sucesso": "green", "atencao": "orange", "erro": "red", "info": "blue", "neutro": "gray"}
@@ -58,7 +59,7 @@ def mostrar_resumo_erros(erros: Sequence[str]) -> None:
 def aviso_prototipo(nota: str | None = None) -> None:
     """Rodapé com o aviso de protótipo: ÚLTIMO bloco da área principal (não fixo; AC-08).
 
-    É o único aviso de protótipo da tela (protótipo aprovado, #124). `nota` (ex.: modo MOCK) vem antes.
+    Junto com o selo do cabeçalho, cumpre a ADR-008 (faixa no topo e no fim). `nota` (ex.: MOCK) vem antes.
     """
     with st.container(key="sx_rodape"):
         if nota:

@@ -47,9 +47,17 @@ def test_cabecalho_tem_logo_negativa_com_texto_alternativo_sem_distorcer():
     assert largura_logo_cabecalho_px() >= LARGURA_MINIMA_MANUAL_PX
 
 
-def test_aviso_de_protototipo_diz_que_nao_e_canal_oficial():
-    assert "Não é um canal oficial" in TEXTO_AVISO_PROTOTIPO
-    assert "Dados fictícios" in TEXTO_AVISO_PROTOTIPO
+def test_aviso_de_prototipo_tem_o_texto_da_adr_008():
+    assert TEXTO_AVISO_PROTOTIPO == ("Atenção: Protótipo acadêmico — não é canal oficial da SEPLAG-MT.")
+
+
+def test_logo_nunca_aparece_sem_o_selo_de_prototipo():
+    """ADR-008: falha se a logo for desenhada sem a faixa de protótipo no mesmo cabeçalho."""
+    html = html_cabecalho()
+    assert html.count("<img") == 1
+    selo = f'<span class="sx-selo-prototipo" role="note">{TEXTO_AVISO_PROTOTIPO}</span>'
+    assert selo in html
+    assert html.index("<img") < html.index(selo) < html.index("</header>")
 
 
 def test_cores_e_fonte_do_prototipo():
@@ -62,6 +70,7 @@ def test_css_tem_cabecalho_menu_e_rodape():
     css = montar_css(PreferenciasAcessibilidade(alto_contraste=True))
     for seletor in (
         ".sx-cabecalho",
+        ".sx-selo-prototipo",
         ".st-key-sx_cabecalho_acoes",
         ".st-key-sx_rodape",
         ".st-key-sx_menu_atual",
@@ -70,10 +79,11 @@ def test_css_tem_cabecalho_menu_e_rodape():
     assert "--sx-fonte:Segoe UI" in css
 
 
-def test_sem_login_cabecalho_abas_e_um_so_aviso(_mock):
+def test_sem_login_cabecalho_com_selo_e_aviso_no_rodape(_mock):
     at = AppTest.from_file(INICIO, default_timeout=10).run()
     assert not at.exception
-    assert any(h.startswith('<header class="sx-cabecalho">') for h in _htmls(at.main))
+    cabecalhos = [h for h in _htmls(at.main) if h.startswith('<header class="sx-cabecalho">')]
+    assert len(cabecalhos) == 1 and TEXTO_AVISO_PROTOTIPO in cabecalhos[0]  # topo (ADR-008)
     assert len(at.sidebar) == 0  # sem menu lateral antes do login
     avisos = [c.value for c in at.caption if TEXTO_AVISO_PROTOTIPO in c.value]
     assert len(avisos) == 1

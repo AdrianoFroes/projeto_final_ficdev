@@ -5,7 +5,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · Versiona
 ## [Não lançado]
 ### Adicionado
 - Menu com os nomes do protótipo (Assistente virtual, Fila de atendimento, Dashboard, Relatórios gerenciais) e, para a equipe, o trabalho primeiro e "Meus atendimentos" depois; entrada automática no modo de teste com `MOCK_ENTRAR_COMO` (#124).
-- Web no padrão do protótipo visual aprovado (SEPLAG Inteligente): cabeçalho azul com a logo negativa, Acessibilidade e conta no cabeçalho, abas antes do login, menu lateral azul depois do login e um só aviso de protótipo, no rodapé (#124).
+- Web no padrão do protótipo visual aprovado (SEPLAG Inteligente): cabeçalho azul com a logo negativa, Acessibilidade e conta no cabeçalho, abas antes do login, menu lateral azul depois do login e o aviso de protótipo da ADR-008 em dois pontos: selo ao lado da logo e rodapé (#124).
 - Web segue o manual de marca do Governo de MT: azul institucional, fonte Calibri e logo SEPLAG + Governo de MT na barra lateral, sempre com a faixa "Protótipo acadêmico — não é canal oficial" (#121).
 - Piso de cobertura de 80% em `dominio/`, `core/` e `ia/` (exceto prompts): `fail_under = 80` no `pyproject.toml` e passo `coverage report --fail-under=80` no CI, fixado por teste (#22).
 - Extra `web` passa a exigir `streamlit>=1.68` (`st.badge`, `st.html`, chaves de tema e `st.navigation(position="hidden")`) (#90).
