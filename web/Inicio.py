@@ -3,15 +3,15 @@
 Sem `st.set_page_config(page_title=...)`: o título da aba vem de cada `st.Page`
 ("‹página› — Assistente SEPLAG-MT"), único por página (WCAG 2.4.2).
 
-Fluxo de cada execução:
+Fluxo de cada execução (moldura do protótipo aprovado, #124):
 1. preferências de acessibilidade (sessão ou URL) e CSS do design system;
 2. `st.navigation` com TODAS as páginas (escondido, `position="hidden"`), para que uma página sem
    permissão aberta por link mostre o estado "sem permissão" em vez de sumir;
-3. barra lateral na ordem D5, com o menu montado pelas permissões de `GET /v1/auth/eu` (D1);
-4. faixa de protótipo no topo da área principal (#121);
-5. a página escolhida, ou o estado de bloqueio (sem permissão, precisa entrar, já conectado);
+3. cabeçalho azul (logo, Acessibilidade, conta); sem login, abas Início e Ajuda; com login, menu
+   lateral montado pelas permissões de `GET /v1/auth/eu` (D1);
+4. a página escolhida, ou o estado de bloqueio (sem permissão, precisa entrar, já conectado);
    com aceite de termos pendente, a única página é Entrar, que mostra a S07 (fluxos §3.2);
-6. aviso de protótipo como último bloco da área principal.
+5. rodapé com o aviso de protótipo, último bloco da área principal (AC-08).
 """
 
 from __future__ import annotations
@@ -19,13 +19,21 @@ from __future__ import annotations
 import streamlit as st
 from componentes import sessao
 from componentes.acessibilidade import sincronizar_preferencias
-from componentes.layout import barra_lateral, mostrar_bloqueio, mostrar_mensagem_topo
-from componentes.marca import faixa_prototipo, rodape
+from componentes.layout import (
+    abas_portal,
+    barra_lateral,
+    cabecalho,
+    mostrar_bloqueio,
+    mostrar_mensagem_topo,
+    nota_mock,
+)
 from componentes.navegacao import ENTRAR, PAGINAS, acesso, pagina_inicial
 from componentes.visual import aplicar_estilo, aviso_prototipo
 
 prefs = sincronizar_preferencias(st.query_params, st.session_state)
-aplicar_estilo(prefs)  # mesmas escolhas que acabaram de ser regravadas em st.query_params
+topo = st.container(key="sx_topo")  # estilo + cabeçalho num bloco só (sem espaço extra no topo)
+with topo:
+    aplicar_estilo(prefs)  # mesmas escolhas que acabaram de ser regravadas em st.query_params
 
 usuario = sessao.usuario()
 permissoes = sessao.permissoes()
@@ -51,8 +59,11 @@ aceite_pendente = bool(sessao.aceites_pendentes())
 if aceite_pendente and definicao_atual is not ENTRAR:
     st.switch_page(paginas[ENTRAR.arquivo])  # S07 é o único destino até o aceite
 
-barra_lateral(paginas, usuario, prefs)
-faixa_prototipo()
+cabecalho(topo, paginas, usuario, prefs)
+if usuario is None:
+    abas_portal(paginas, definicao_atual)
+else:
+    barra_lateral(paginas, usuario, definicao_atual)
 mostrar_mensagem_topo()
 
 situacao = "permitido" if aceite_pendente else acesso(definicao_atual, permissoes)
@@ -61,5 +72,4 @@ if situacao == "permitido":
 else:
     mostrar_bloqueio(situacao, definicao_atual, paginas, inicial.arquivo)
 
-rodape()
-aviso_prototipo()
+aviso_prototipo(nota_mock())

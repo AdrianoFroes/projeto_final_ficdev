@@ -99,14 +99,14 @@ def _ao_mudar() -> None:
 
 
 def painel_acessibilidade(prefs: PreferenciasAcessibilidade) -> None:
-    """Desenha o painel S20 (fechado por padrão), sempre no mesmo lugar da barra lateral."""
+    """Desenha o painel S20 (fechado por padrão), sempre no mesmo lugar: o botão do cabeçalho."""
     estado = st.session_state
     estado.setdefault(CHAVE_TAMANHO, ROTULOS_TAMANHO[prefs.tamanho_texto])
     estado.setdefault(CHAVE_CONTRASTE, bool(prefs.alto_contraste))
     estado.setdefault(CHAVE_VOZ, prefs.leitura_automatica)
     estado.setdefault(CHAVE_COMPLETA, prefs.resposta_completa)
     aviso = estado.pop(CHAVE_AVISO, None)
-    with st.expander("Acessibilidade", icon=":material/accessibility_new:"):
+    with st.popover("Acessibilidade", icon=":material/accessibility_new:"):
         if aviso:
             st.success(aviso)
             st.toast(aviso)

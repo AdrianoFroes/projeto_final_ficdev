@@ -45,12 +45,11 @@ def _ir_para_entrar(acao: AcaoIntencao, servico: Servico, pergunta: str | None =
 
 def _cartao(servico: Servico) -> None:
     tag = servico["tag"]
-    with st.container(border=True, key=f"sx_cartao_{servico['codigo']}"):
-        st.text(tag)  # 1º texto do cartão: o CSS (portal.css) põe em destaque
+    with st.container(border=True):
+        st.text(tag)
         if servico.get("descricao"):
             st.text(servico["descricao"])
-        with st.container(key=f"sx_tipo_{servico['codigo']}"):
-            st.text(servico["tipo_atendimento"])
+        st.text(servico["tipo_atendimento"])
         rotulo = escapar_markdown(tag)
         if st.button(f"Perguntar sobre {rotulo}", key=f"bv_perguntar_{servico['codigo']}"):
             _ir_para_entrar("perguntar", servico)
@@ -60,24 +59,22 @@ def _cartao(servico: Servico) -> None:
             _ir_para_entrar("pedido_formal", servico)
 
 
-with st.container(key="sx_hero"):
-    st.title("Tire suas dúvidas sobre serviços da SEPLAG-MT")
-    st.write(
-        "Um assistente virtual que responde com base em documentos oficiais e mostra de onde tirou "
-        "cada informação."
-    )
-    with st.container(key="sx_acoes_hero"):
-        acoes = st.columns(2)
-        with acoes[0]:
-            st.page_link("paginas/publico_cadastro.py", label="Criar conta", icon=":material/person_add:")
-        with acoes[1]:
-            st.page_link("paginas/publico_entrar.py", label="Entrar", icon=":material/login:")
+st.title("Tire suas dúvidas sobre serviços da SEPLAG-MT")
+st.write(
+    "Um assistente virtual que responde com base em documentos oficiais e mostra de onde tirou "
+    "cada informação."
+)
+acoes = st.columns(2)
+with acoes[0]:
+    st.page_link("paginas/publico_cadastro.py", label="Criar conta", icon=":material/person_add:")
+with acoes[1]:
+    st.page_link("paginas/publico_entrar.py", label="Entrar", icon=":material/login:")
 
 faz, nao_faz = st.columns(2)
-with faz, st.container(key="sx_faz"):
+with faz, st.container(border=True):
     st.markdown("**O que o assistente faz**")
     st.markdown("\n".join(f"- {item}" for item in FAZ))  # lista de verdade para o leitor de tela
-with nao_faz, st.container(key="sx_nao_faz"):
+with nao_faz, st.container(border=True):
     st.markdown("**O que ele não faz**")
     st.markdown("\n".join(f"- {item}" for item in NAO_FAZ))
 
@@ -99,18 +96,15 @@ else:
             with coluna:
                 _cartao(servico)
 
-coluna_exemplos, coluna_privacidade = st.columns(2, gap="large")
-with coluna_exemplos, st.container(border=True, key="sx_cartao_exemplos"):
-    st.header("Perguntas de exemplo", divider=False)
-    exemplos = [(s, p) for s in servicos for p in s.get("perguntas_exemplo") or []]
-    if not exemplos:
-        st.info(TEXTO_PERGUNTAS_PENDENTES, icon=":material/schedule:")
-    for indice, (servico, pergunta) in enumerate(exemplos):
-        # A pergunta vem do catálogo: rótulo escapado; vai para o Assistente (#66) depois do login (S04).
-        if st.button(escapar_markdown(pergunta), key=f"bv_exemplo_{servico['codigo']}_{indice}"):
-            _ir_para_entrar("perguntar", servico, pergunta)
+st.header("Perguntas de exemplo", divider=False)
+exemplos = [(s, p) for s in servicos for p in s.get("perguntas_exemplo") or []]
+if not exemplos:
+    st.info(TEXTO_PERGUNTAS_PENDENTES, icon=":material/schedule:")
+for indice, (servico, pergunta) in enumerate(exemplos):
+    # A pergunta vem do catálogo: rótulo escapado; vai para o Assistente (#66) depois do login (S04).
+    if st.button(escapar_markdown(pergunta), key=f"bv_exemplo_{servico['codigo']}_{indice}"):
+        _ir_para_entrar("perguntar", servico, pergunta)
 
-with coluna_privacidade, st.container(border=True, key="sx_cartao_privacidade"):
-    st.header("Sua privacidade", divider=False)
-    st.write(TEXTO_PRIVACIDADE)
-    links_documentos(vigentes_ou_nada())
+st.header("Sua privacidade", divider=False)
+st.write(TEXTO_PRIVACIDADE)
+links_documentos(vigentes_ou_nada())

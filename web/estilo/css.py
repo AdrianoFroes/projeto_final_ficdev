@@ -9,6 +9,7 @@ from pathlib import Path
 from estilo.preferencias import PreferenciasAcessibilidade
 from estilo.tokens import (
     ALTO_CONTRASTE,
+    ALTURA_CABECALHO,
     ALVO_MINIMO,
     ESCALA_TEXTO,
     FOCO_DESLOCAMENTO,
@@ -16,6 +17,7 @@ from estilo.tokens import (
     FONTE,
     NORMAL,
     RAIO,
+    RAIO_CARTAO,
     TIPOGRAFIA,
 )
 
@@ -34,7 +36,7 @@ def variaveis_css(cores: dict[str, str]) -> str:
 def _variaveis_fixas() -> str:
     tipos = "".join(f"--sx-tipo-{nome}:{valor};" for nome, valor in TIPOGRAFIA.items())
     return (
-        f"--sx-fonte:{FONTE};--sx-raio:{RAIO};--sx-foco-espessura:{FOCO_ESPESSURA};"
+        f"--sx-fonte:{FONTE};--sx-raio:{RAIO};--sx-raio-cartao:{RAIO_CARTAO};--sx-cabecalho:{ALTURA_CABECALHO};--sx-foco-espessura:{FOCO_ESPESSURA};"
         f"--sx-foco-deslocamento:{FOCO_DESLOCAMENTO};--sx-alvo-minimo:{ALVO_MINIMO};{tipos}"
     )
 

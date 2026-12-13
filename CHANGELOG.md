@@ -4,6 +4,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · Versiona
 
 ## [Não lançado]
 ### Adicionado
+- Web no padrão do protótipo visual aprovado (SEPLAG Inteligente): cabeçalho azul com a logo negativa, Acessibilidade e conta no cabeçalho, abas antes do login, menu lateral azul depois do login e um só aviso de protótipo, no rodapé (#124).
 - Web segue o manual de marca do Governo de MT: azul institucional, fonte Calibri e logo SEPLAG + Governo de MT na barra lateral, sempre com a faixa "Protótipo acadêmico — não é canal oficial" (#121).
 - Piso de cobertura de 80% em `dominio/`, `core/` e `ia/` (exceto prompts): `fail_under = 80` no `pyproject.toml` e passo `coverage report --fail-under=80` no CI, fixado por teste (#22).
 - Extra `web` passa a exigir `streamlit>=1.68` (`st.badge`, `st.html`, chaves de tema e `st.navigation(position="hidden")`) (#90).

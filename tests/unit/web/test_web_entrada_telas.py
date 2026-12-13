@@ -13,6 +13,7 @@ import httpx
 import pytest
 from cliente_api import ClienteMock, ErroApi
 from componentes import codigo as modulo_codigo
+from componentes.layout import ABAS_PORTAL, ROTULO_ACESSAR
 from streamlit.testing.v1 import AppTest
 
 INICIO = str(Path(__file__).resolve().parents[3] / "web" / "Inicio.py")
@@ -122,7 +123,8 @@ def test_s01_textos_fixos_perguntas_pendentes_e_privacidade():
     # termos de `GET /v1/termos/vigentes` (MOCK: texto fictício em expansor, sem link inventado)
     assert [e.label for e in at.main.expander] == ["Ler o termo de uso", "Ler a política de privacidade"]
     assert not at.main.get("link_button")
-    assert [p.label for p in at.main.page_link] == ["Criar conta", "Entrar"]
+    moldura = {ROTULO_ACESSAR, *(rotulo for rotulo, _ in ABAS_PORTAL)}  # cabeçalho e abas (#124)
+    assert [p.label for p in at.main.page_link if p.label not in moldura] == ["Criar conta", "Entrar"]
 
 
 def test_s01_perguntar_guarda_o_servico_e_leva_para_entrar():
@@ -607,8 +609,8 @@ def entrar_com_aceite_pendente() -> AppTest:
 def test_s07_aceite_pendente_e_o_unico_destino():
     at = entrar_com_aceite_pendente()
     assert titulo(at) == "Termos atualizados"
-    assert [p.value for p in at.sidebar.page_link] == []  # sem sino, sem menu e sem Ajuda
-    assert at.sidebar.button(key="botao_sair").label == "Sair"
+    assert [p.value for p in at.sidebar.page_link] == []  # sem menu e sem Ajuda
+    assert at.main.button(key="botao_sair").label == "Sair da conta"  # no cabeçalho (#124)
     for pagina in ("paginas/cidadao_assistente.py", "paginas/ajuda.py", "paginas/conta_meus_dados.py"):
         at.switch_page(pagina).run()
         assert not at.exception

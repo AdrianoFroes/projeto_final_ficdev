@@ -22,48 +22,56 @@ Razão de contraste WCAG 2.2 (luminância relativa, calculada em `web/estilo/tok
 
 | Token | Hex | Uso |
 |---|---|---|
-| `texto` | `#1B2430` | texto do corpo |
-| `texto_suave` | `#4A5563` | `st.caption`, ajudas, apoio |
-| `fundo` | `#FFFFFF` | página |
-| `fundo_secundario` | `#F1F4F8` | barra lateral, cartões |
-| `primaria` | `#232C77` | botão primário, links (azul institucional do manual: C100 M90 Y0 K20, Pantone 2758C) |
+| `texto` | `#253047` | texto do corpo |
+| `texto_suave` | `#687185` | `st.caption`, ajudas, apoio |
+| `fundo` | `#F5F6FA` | página |
+| `fundo_secundario` | `#FFFFFF` | cartões, painéis, campos, abas e rodapé |
+| `primaria` | `#293273` | botão primário, links, títulos (azul do protótipo aprovado, família do azul institucional C100 M90 Y0 K20) |
 | `texto_sobre_primaria` | `#FFFFFF` | texto do botão primário |
 | `borda` | `#6B7785` | borda de campos e botões |
 | `foco` | `#0B57D0` | anel de foco |
 | `sucesso` / `fundo_sucesso` | `#1B6B3A` / `#E8F0EB` | sucesso, SLA "No prazo" |
-| `atencao` / `fundo_atencao` | `#8A4B00` / `#F3EDE6` | atenção, SLA "Vence em até 2 dias" |
+| `atencao` / `fundo_atencao` | `#875C17` / `#FFF3D9` | atenção, SLA "Vence em até 2 dias" |
 | `erro` / `fundo_erro` | `#B3261E` / `#F7E9E8` | erro, SLA "Prazo vencido" |
-| `info` / `fundo_info` | `#232C77` / `#E9EAF3` | informação |
+| `info` / `fundo_info` | `#293273` / `#EDF0F8` | informação |
 | `neutro` / `fundo_neutro` | `#4A5563` / `#EEF1F4` | situações encerradas |
+| `primaria_escura` | `#1E2559` | hover sobre o azul |
+| `borda_suave` | `#DCE1EA` | contorno decorativo de cartões (não é borda de controle) |
+| `menu_fundo` | `#293273` | cabeçalho e menu lateral |
+| `menu_texto` | `#FFFFFF` | texto do cabeçalho e do menu |
+| `foco_sobre_primaria` | `#FFFFFF` | anel de foco sobre o azul |
 
 | Par (primeiro plano / fundo) | Uso | Razão | Mínimo |
 |---|---|---:|---:|
-| texto / fundo | corpo | 15,65 | 4,5 |
-| texto / fundo_secundario | barra lateral | 14,19 | 4,5 |
-| texto_suave / fundo | caption, ajudas | 7,58 | 4,5 |
-| texto_suave / fundo_secundario | caption na barra lateral | 6,87 | 4,5 |
-| texto_sobre_primaria / primaria | **texto branco no botão primário** | 12,37 | 4,5 |
-| link / fundo | links | 12,37 | 4,5 |
-| link / fundo_secundario | links na barra lateral | 11,21 | 4,5 |
-| sucesso / fundo | texto de sucesso | 6,54 | 4,5 |
-| atencao / fundo | texto de atenção | 6,80 | 4,5 |
-| erro / fundo | texto de erro | 6,54 | 4,5 |
-| info / fundo | texto informativo | 12,37 | 4,5 |
-| neutro / fundo | situação neutra | 7,58 | 4,5 |
+| texto / fundo | texto do corpo | 12,21 | 4,5 |
+| texto / fundo_secundario | texto na barra lateral e em cartões | 13,19 | 4,5 |
+| texto_suave / fundo | st.caption, ajudas e textos de apoio | 4,53 | 4,5 |
+| texto_suave / fundo_secundario | st.caption na barra lateral | 4,90 | 4,5 |
+| texto_sobre_primaria / primaria | texto branco no botão primário | 11,68 | 4,5 |
+| texto_sobre_primaria / primaria_escura | texto branco sobre o azul escuro (hover) | 14,34 | 4,5 |
+| menu_texto / menu_fundo | itens do menu lateral e do cabeçalho | 11,68 | 4,5 |
+| foco_sobre_primaria / menu_fundo | anel de foco no menu e no cabeçalho | 11,68 | 3 |
+| link / fundo | links no corpo | 10,81 | 4,5 |
+| link / fundo_secundario | links na barra lateral | 11,68 | 4,5 |
+| sucesso / fundo | texto de sucesso e SLA no prazo | 6,06 | 4,5 |
+| atencao / fundo | texto de atenção e SLA vence em até 2 dias | 5,44 | 4,5 |
+| erro / fundo | texto de erro e SLA vencido | 6,05 | 4,5 |
+| info / fundo | texto informativo | 10,81 | 4,5 |
+| neutro / fundo | situação neutra (cancelada) | 7,02 | 4,5 |
 | sucesso / fundo_sucesso | selo de sucesso | 5,64 | 4,5 |
-| atencao / fundo_atencao | selo de atenção | 5,85 | 4,5 |
+| atencao / fundo_atencao | selo de atenção | 5,34 | 4,5 |
 | erro / fundo_erro | selo de erro | 5,53 | 4,5 |
-| info / fundo_info | selo informativo | 10,32 | 4,5 |
+| info / fundo_info | selo informativo | 10,24 | 4,5 |
 | neutro / fundo_neutro | selo neutro | 6,69 | 4,5 |
-| texto / fundo_sucesso | corpo do `st.success` | 13,49 | 4,5 |
-| texto / fundo_atencao | corpo do `st.warning` | 13,47 | 4,5 |
-| texto / fundo_erro | corpo do `st.error` | 13,25 | 4,5 |
-| texto / fundo_info | corpo do `st.info` | 13,06 | 4,5 |
-| borda / fundo | borda de campos | 4,56 | 3 |
-| borda / fundo_secundario | borda na barra lateral | 4,14 | 3 |
-| primaria / fundo | botão primário na página | 12,37 | 3 |
-| foco / fundo | anel de foco | 6,39 | 3 |
-| foco / fundo_secundario | anel de foco na barra lateral | 5,79 | 3 |
+| texto / fundo_sucesso | texto do st.success | 11,36 | 4,5 |
+| texto / fundo_atencao | texto do st.warning | 11,98 | 4,5 |
+| texto / fundo_erro | texto do st.error | 11,16 | 4,5 |
+| texto / fundo_info | texto do st.info | 11,57 | 4,5 |
+| borda / fundo | borda de campos e botões | 4,22 | 3 |
+| borda / fundo_secundario | borda de campos na barra lateral | 4,56 | 3 |
+| primaria / fundo | botão primário contra a página | 10,81 | 3 |
+| foco / fundo | anel de foco no corpo | 5,91 | 3 |
+| foco / fundo_secundario | anel de foco na barra lateral | 6,39 | 3 |
 
 ### 2.2 Camada de alto contraste (S20)
 
@@ -88,10 +96,10 @@ Nesta camada os fundos dos avisos (`st.success`, `st.warning`, `st.error`, `st.i
 
 ## 3. Tipografia
 
-- Fonte: **Calibri**, a tipografia secundária do manual de marca (uso digital), com equivalentes de sistema: `Calibri, Carlito, Segoe UI, Arial, sans-serif` (token `FONTE`, `theme.font`). Nenhuma fonte é baixada de terceiros (privacidade, desempenho e nada a licenciar).
+- Fonte: **Segoe UI**, como no protótipo aprovado (#124), com equivalentes de sistema: `Segoe UI, Calibri, Carlito, Arial, sans-serif` (token `FONTE`, `theme.font`). Corpo do texto em 16 px (o protótipo usa 14 px; 16 px por legibilidade, eMAG). Nenhuma fonte é baixada de terceiros.
 - Tamanhos em **rem**, para crescer com a escolha do usuário: pequeno `0.875rem` (nunca menos; legendas), corpo `1rem`, destaque `1.125rem`, subtítulo `1.25rem`, título `1.75rem`.
 - Tamanho do texto (S20): Normal 100%, Grande 125%, Muito grande 150% sobre o `<html>`.
-- Linha de leitura: área principal com no máximo `64rem`.
+- Largura: a área principal usa a largura toda da tela (protótipo).
 - Links sempre sublinhados (cor não é o único sinal, WCAG 1.4.1).
 
 ## 4. Espaçamento, forma e foco
@@ -164,3 +172,15 @@ Fonte: *Manual de Marca do Governo de Mato Grosso*, versão de abril/2026, envia
   - Motivo: as telas pedem CPF e senha; o protótipo não pode ser confundido com um serviço oficial.
 - **Cores:** o azul institucional do manual (`#232C77`, o mesmo azul da logo) é a `primaria`. As cores de estado (sucesso, atenção, erro) continuam as do design system, porque o manual não define cores de interface.
 - **Pendente:** validação da Gabriele antes de qualquer deploy público (Streamlit Community Cloud).
+
+## 9. Moldura do protótipo aprovado (#124)
+
+Referência visual aprovada pela Maria Luiza: [`prototipo/SEPLAG_Inteligente_Prototipo.html`](prototipo/SEPLAG_Inteligente_Prototipo.html). A implementação em Streamlit segue o protótipo, sem JS (`web/estilo/portal.css`).
+
+- **Cabeçalho azul fixo** (`menu_fundo`, altura `ALTURA_CABECALHO`): logo **negativa** à esquerda (`web/estilo/marca/seplag-governo-mt-negativa.png`, derivada por inversão da versão monocromática oficial enviada pela Maria Luiza em 13/12/2026; 44 px de altura, cerca de 160 px de largura). À direita: **Acessibilidade** (painel S20, em todas as telas) e **Acessar minha conta** (sem login) ou **Sair da conta** (com login).
+- **Sem login:** abas **Início** e **Ajuda** (aba atual sublinhada em azul, 3 px), sem menu lateral.
+- **Com login:** menu lateral azul com o nome do produto, o perfil, as seções por permissão (D1/D5), **Notificações (N)** (o número de não lidas; não há mais sino separado), Ajuda e, no fim, "Conectado como…". Página atual com fundo claro translúcido e negrito.
+- **Rodapé:** o **único** aviso de protótipo: "Protótipo acadêmico • Dados fictícios • Não é um canal oficial da SEPLAG-MT.", último bloco da área principal (AC-08). No modo MOCK, uma nota antes dele.
+- **Elementos do Streamlit ocultos:** menu "⋮", botão de deploy, faixa decorativa e indicador "running". O botão de reabrir o menu lateral continua disponível.
+- **Foco:** anel branco sobre o azul (`foco_sobre_primaria`), azul `foco` no resto.
+- **Celular (≤ 640 px):** logo menor; os botões do cabeçalho mostram só o ícone (o nome continua para o leitor de tela).

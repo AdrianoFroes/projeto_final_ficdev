@@ -16,7 +16,7 @@ from estilo.preferencias import PreferenciasAcessibilidade
 from componentes.formulario import resumo_erros
 from componentes.situacao import Publico, RotuloVisual, rotulo_situacao, rotulo_sla
 
-TEXTO_AVISO_PROTOTIPO = "Protótipo acadêmico — não é canal oficial da SEPLAG-MT."
+TEXTO_AVISO_PROTOTIPO = "Protótipo acadêmico • Dados fictícios • Não é um canal oficial da SEPLAG-MT."
 
 # Token de cor -> nome de cor do st.badge (as cores vêm do tema em .streamlit/config.toml).
 _COR_BADGE = {"sucesso": "green", "atencao": "orange", "erro": "red", "info": "blue", "neutro": "gray"}
@@ -55,6 +55,12 @@ def mostrar_resumo_erros(erros: Sequence[str]) -> None:
         st.error(frase, icon=":material/error:")
 
 
-def aviso_prototipo() -> None:
-    """Aviso de protótipo como ÚLTIMO bloco da área principal (não fixo; AC-08)."""
-    st.caption(f":material/info: {TEXTO_AVISO_PROTOTIPO}")
+def aviso_prototipo(nota: str | None = None) -> None:
+    """Rodapé com o aviso de protótipo: ÚLTIMO bloco da área principal (não fixo; AC-08).
+
+    É o único aviso de protótipo da tela (protótipo aprovado, #124). `nota` (ex.: modo MOCK) vem antes.
+    """
+    with st.container(key="sx_rodape"):
+        if nota:
+            st.caption(nota)
+        st.caption(TEXTO_AVISO_PROTOTIPO)

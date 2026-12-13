@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from cliente_api import PERFIS, ClienteMock
-from componentes.layout import TEXTO_PRECISA_ENTRAR, TEXTO_SEM_PERMISSAO
+from componentes.layout import ABAS_PORTAL, ROTULO_ACESSAR, TEXTO_PRECISA_ENTRAR, TEXTO_SEM_PERMISSAO
 from componentes.navegacao import PAGINAS
 from componentes.visual import TEXTO_AVISO_PROTOTIPO
 from mapa_fluxos import PAGINA_INICIAL_D4, menu_esperado
@@ -45,6 +45,18 @@ def abrir(perfil: str | None = None) -> AppTest:
 def css_da_pagina(at: AppTest) -> str:
     """O bloco <style> do design system (a página também tem o HTML da marca, #121)."""
     return next(h.value for h in at.html if h.value.startswith("<style>"))
+
+
+def links_do_conteudo(at: AppTest) -> list[str]:
+    """Links da área principal, sem os da moldura (cabeçalho e abas do portal, #124)."""
+    moldura = {ROTULO_ACESSAR, *(rotulo for rotulo, _ in ABAS_PORTAL)}
+    return [p.value for p in at.main.page_link if p.value not in moldura]
+
+
+def abas(at: AppTest) -> list[str]:
+    """Rótulos das abas do portal (sem login)."""
+    rotulos = {rotulo for rotulo, _ in ABAS_PORTAL}
+    return [p.value for p in at.main.page_link if p.value in rotulos]
 
 
 def links_da_barra(at: AppTest) -> list[str]:
@@ -86,10 +98,10 @@ def test_todas_as_paginas_renderizam_para_cada_perfil(perfil):
             assert TEXTO_SEM_PERMISSAO not in avisos, contexto
         elif estado == "sem_permissao":
             assert avisos == [TEXTO_SEM_PERMISSAO], contexto
-            assert [p.value for p in at.main.page_link] == ["Ir para a página inicial"], contexto
+            assert links_do_conteudo(at) == ["Ir para a página inicial"], contexto
         elif estado == "precisa_entrar":
             assert avisos == [TEXTO_PRECISA_ENTRAR], contexto
-            assert [p.value for p in at.main.page_link] == ["Entrar"], contexto
+            assert links_do_conteudo(at) == ["Entrar"], contexto
         else:
             assert infos == [definicao.mensagem_conectado], contexto
 
@@ -101,12 +113,15 @@ def test_menu_da_barra_lateral_bate_com_fluxos(perfil):
     esperado = menu_esperado(perfil)
     nao_lidas = NAO_LIDAS.get(perfil, 3 if "Equipe SEPLAG" in esperado else 2)
     paginas_menu = [titulo for paginas in esperado.values() for titulo in paginas]
-    # Ordem D5: sino (2), menu (4), Ajuda (5). A acessibilidade fica entre o menu e a Ajuda.
-    assert links_da_barra(at) == [f"Notificações ({nao_lidas})", *paginas_menu, "Ajuda"]
+    # Protótipo (#124): sem sino à parte; Notificações fica no menu, com o número de não lidas.
+    rotulos = [f"Notificações ({nao_lidas})" if t == "Notificações" else t for t in paginas_menu]
+    assert links_da_barra(at) == [*rotulos, "Ajuda"]
     secoes = [m.value.strip("*") for m in at.sidebar.markdown if m.value.strip("*") in esperado]
     assert secoes == list(esperado)
-    assert at.sidebar.expander[0].label == "Acessibilidade"
-    assert at.sidebar.button(key="botao_sair").label == "Sair"
+    # Acessibilidade e Sair ficam no cabeçalho, em todas as telas.
+    assert at.main.toggle(key="s20_contraste").label == "Alto contraste"  # painel S20 no cabeçalho
+    assert at.main.button(key="botao_sair").label == "Sair da conta"
+    assert any(c.value.startswith("Conectado como ") for c in at.sidebar.caption)
 
 
 @pytest.mark.parametrize("perfil", PERFIS)
@@ -115,10 +130,12 @@ def test_pagina_inicial_por_perfil_d4(perfil):
     assert [t.value for t in at.title] == [PAGINA_INICIAL_D4[perfil]]
 
 
-def test_barra_lateral_antes_do_login():
+def test_moldura_antes_do_login():
     at = abrir()
-    assert links_da_barra(at) == ["Boas-vindas", "Entrar", "Criar conta", "Ajuda"]
-    assert len(at.sidebar.button) == 0  # sem Sair
+    assert len(at.sidebar) == 0  # sem menu lateral antes do login (#124)
+    assert abas(at) == ["Início", "Ajuda"]
+    assert ROTULO_ACESSAR in [p.value for p in at.main.page_link]
+    assert not [b for b in at.button if b.key == "botao_sair"]  # sem Sair
     assert [t.value for t in at.title] == [TITULO_BOAS_VINDAS]
     textos = [t.value for t in at.main.text]
     assert "Concursos" in textos  # título do cartão = Servico.tag, em st.text
@@ -135,7 +152,7 @@ def test_sino_sem_numero_quando_a_contagem_falha(monkeypatch):
     monkeypatch.setattr(ClienteMock, "contar_notificacoes_nao_lidas", falha)
     at = abrir("solicitante")
     assert not at.exception
-    assert links_da_barra(at)[0] == "Notificações"
+    assert "Notificações" in links_da_barra(at)
 
 
 def test_erro_no_catalogo_mostra_estado_de_erro_com_codigo(monkeypatch):
@@ -177,7 +194,8 @@ def test_sair_limpa_a_sessao_e_volta_para_boas_vindas():
     assert "sessao_usuario" not in at.session_state
     assert [t.value for t in at.title] == [TITULO_BOAS_VINDAS]
     assert at.success[0].value == "Você saiu da sua conta."
-    assert links_da_barra(at) == ["Boas-vindas", "Entrar", "Criar conta", "Ajuda"]
+    assert len(at.sidebar) == 0
+    assert abas(at) == ["Início", "Ajuda"]
 
 
 def test_login_mock_nao_aparece_sem_mock(monkeypatch):
@@ -194,7 +212,7 @@ def test_login_mock_nao_aparece_sem_mock(monkeypatch):
     assert [t.value for t in at.title] == ["Entrar"]
     assert len(at.selectbox) == 0
     assert not any("MOCK" in w.value for w in at.warning)
-    assert not any("MOCK" in c.value for c in at.sidebar.caption)
+    assert not any("MOCK" in c.value for c in at.caption)
 
 
 # ------------------------------------------------------------------ S20 acessibilidade
@@ -202,12 +220,12 @@ def test_s20_grava_preferencias_na_sessao_e_na_url():
     at = abrir()
     at.segmented_control(key="s20_tamanho").set_value("Grande").run()
     assert at.query_params["fonte"] == "grande"
-    assert at.sidebar.success[0].value == "Tamanho do texto: Grande."
+    assert at.success[0].value == "Tamanho do texto: Grande."
     at.toggle(key="s20_contraste").set_value(True).run()
     at.toggle(key="s20_voz").set_value(True).run()
     at.toggle(key="s20_completa").set_value(True).run()
     assert dict(at.query_params) == {"fonte": "grande", "contraste": "1", "voz": "1", "completa": "1"}
-    assert at.sidebar.success[0].value == "As respostas vão aparecer completas, de uma vez."
+    assert at.success[0].value == "As respostas vão aparecer completas, de uma vez."
     prefs = at.session_state["preferencias_acessibilidade"]
     assert (prefs.tamanho_texto, prefs.alto_contraste, prefs.leitura_automatica, prefs.resposta_completa) == (
         "grande",
@@ -249,10 +267,10 @@ def test_s20_url_invalida_vira_padrao():
 
 def test_s20_textos_fixos_do_wireframe():
     at = abrir()
-    legendas = [c.value for c in at.sidebar.caption]
+    legendas = [c.value for c in at.caption]
     assert "Tab avança · Shift+Tab volta · Enter envia a pergunta · Esc fecha janelas." in legendas
     assert "Esta página guarda suas escolhas só neste navegador até a conta salvar preferências." in legendas
-    rotulos = [t.label for t in at.sidebar.toggle]
+    rotulos = [t.label for t in at.toggle]
     assert rotulos == [
         "Alto contraste",
         "Ouvir cada resposta automaticamente",
