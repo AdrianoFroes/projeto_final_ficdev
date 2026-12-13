@@ -13,6 +13,8 @@ import pytest
 import yaml
 from cliente_api import (
     PERFIS,
+    SITUACOES_PUBLICAS,
+    TAMANHO_MAXIMO_ANEXO,
     ClienteHttp,
     ClienteMock,
     ConfiguracaoInvalida,
@@ -611,3 +613,229 @@ def test_transporte_real_do_httpx_esta_bloqueado_nos_testes():
     # RuntimeError (e não httpx.HTTPError) para o teste quebrar em vez de virar "sem conexão".
     with pytest.raises(RuntimeError, match="teste tentou acessar a rede"):
         ClienteHttp("http://127.0.0.1:9").listar_servicos()
+
+
+# ------------------------------------------------------------------ solicitações e anexos (#67)
+RESPOSTA_SOLICITACOES = "/paths/~1v1~1solicitacoes/get/responses/200/content/application~1json/schema"
+PROTOCOLO_ALHEIO = "SEPLAG-2026-000301"  # semente do perfil atendente no MOCK
+CHAVE_IDEMPOTENCIA = "chave-ficticia-0000000001"
+
+
+def cliente_mock(perfil: str = "solicitante", estado: dict | None = None) -> ClienteMock:
+    return ClienteMock(ClienteMock.entrar_como(perfil), estado={} if estado is None else estado)
+
+
+@pytest.mark.parametrize("perfil", PERFIS)
+def test_mock_solicitacoes_validas_contra_o_contrato(contrato, perfil):
+    cliente = cliente_mock(perfil)
+    pagina = cliente.solicitacoes_listar_minhas()
+    validar(contrato, pagina, RESPOSTA_SOLICITACOES)
+    assert pagina["itens"], "todo perfil tem pelo menos uma solicitação fictícia"
+    for item in pagina["itens"]:
+        detalhe = cliente.solicitacoes_obter(item["protocolo"])
+        validar(contrato, detalhe, schema("SolicitacaoDetalhe"))
+        for evento in detalhe["linha_do_tempo"]:
+            validar(contrato, evento, schema("EventoLinhaTempoPublico"))
+        for pendencia in detalhe["pendencias"]:
+            validar(contrato, pendencia, schema("PendenciaPublica"))
+
+
+def test_mock_do_solicitante_tem_os_casos_da_tela():
+    cliente = cliente_mock()
+    situacoes = {i["situacao"] for i in cliente.solicitacoes_listar_minhas()["itens"]}
+    assert {"aguardando_complementacao", "respondida", "cancelada_por_decurso"} <= situacoes
+    pendente = cliente.solicitacoes_listar_minhas(["aguardando_complementacao"])["itens"][0]
+    detalhe = cliente.solicitacoes_obter(pendente["protocolo"])
+    assert pendente["prazo"] and detalhe["pendencias"] and detalhe["mensagem_complementacao"]
+    respondida = cliente.solicitacoes_listar_minhas(["respondida"])["itens"][0]
+    resposta = cliente.solicitacoes_obter(respondida["protocolo"])["resposta"]
+    assert resposta and resposta["fontes"]
+    # A resposta só existe em `respondida` (RF10, RN08).
+    for item in cliente.solicitacoes_listar_minhas()["itens"]:
+        if item["situacao"] != "respondida":
+            assert not cliente.solicitacoes_obter(item["protocolo"]).get("resposta")
+
+
+def test_mock_so_usa_a_situacao_publica():
+    cliente = cliente_mock()
+    for item in cliente.solicitacoes_listar_minhas()["itens"]:
+        detalhe = cliente.solicitacoes_obter(item["protocolo"])
+        situacoes = {detalhe["situacao"], *(e["situacao"] for e in detalhe["linha_do_tempo"])}
+        assert situacoes <= set(SITUACOES_PUBLICAS)
+
+
+def test_mock_filtro_e_paginacao_em_ordem_decrescente():
+    cliente = cliente_mock()
+    todas = cliente.solicitacoes_listar_minhas()["itens"]
+    assert [i["criada_em"] for i in todas] == sorted((i["criada_em"] for i in todas), reverse=True)
+    encerradas = cliente.solicitacoes_listar_minhas(["cancelada", "cancelada_por_decurso"])
+    assert {i["situacao"] for i in encerradas["itens"]} == {"cancelada", "cancelada_por_decurso"}
+    segunda = cliente.solicitacoes_listar_minhas(pagina=2, por_pagina=4)
+    assert (segunda["total"], len(segunda["itens"]), segunda["pagina"]) == (len(todas), len(todas) - 4, 2)
+
+
+def test_mock_protocolo_de_outro_perfil_e_404():
+    with pytest.raises(ErroApi) as erro:
+        cliente_mock("solicitante").solicitacoes_obter(PROTOCOLO_ALHEIO)
+    assert erro.value.status == 404
+    assert cliente_mock("atendente").solicitacoes_obter(PROTOCOLO_ALHEIO)["protocolo"] == PROTOCOLO_ALHEIO
+
+
+def test_mock_criar_valida_descricao_e_repete_pela_chave(contrato):
+    estado: dict = {}
+    cliente = cliente_mock(estado=estado)
+    with pytest.raises(ErroApi) as erro:
+        cliente.solicitacoes_criar({"servico": "SEP07", "descricao": "curta"}, CHAVE_IDEMPOTENCIA)
+    assert erro.value.status == 422
+    assert erro.value.erros == [
+        {"campo": "descricao", "mensagem": "Descreva o pedido com pelo menos 20 caracteres."}
+    ]
+    anexo = cliente.anexos_enviar("pedido.pdf", b"%PDF-1.4 ficticio", "application/pdf")
+    validar(contrato, anexo, schema("Anexo"))
+    corpo = {
+        "servico": "SEP07",
+        "descricao": "Pedido fictício com mais de vinte letras.",
+        "anexo_ids": [anexo["id"]],
+    }
+    validar(contrato, corpo, schema("SolicitacaoEntrada"))
+    criada = cliente.solicitacoes_criar(corpo, CHAVE_IDEMPOTENCIA)
+    validar(contrato, criada, schema("SolicitacaoDetalhe"))
+    assert criada["situacao"] == "recebida" and criada["anexos"][0]["protocolo"] == criada["protocolo"]
+    total = cliente.solicitacoes_listar_minhas()["total"]
+    assert cliente.solicitacoes_criar(corpo, CHAVE_IDEMPOTENCIA)["protocolo"] == criada["protocolo"]
+    assert cliente.solicitacoes_listar_minhas()["total"] == total  # repetição não cria outra
+    with pytest.raises(ErroApi) as conflito:
+        cliente.solicitacoes_criar({**corpo, "descricao": corpo["descricao"] + " Outra."}, CHAVE_IDEMPOTENCIA)
+    assert conflito.value.status == 409
+    with pytest.raises(ErroApi) as ligado:
+        cliente.anexos_excluir(anexo["id"])
+    assert ligado.value.status == 409  # anexo já faz parte da solicitação
+
+
+def test_mock_reabertura_so_de_cancelada_por_decurso():
+    cliente = cliente_mock()
+    decurso = cliente.solicitacoes_listar_minhas(["cancelada_por_decurso"])["itens"][0]["protocolo"]
+    corpo = {"servico": "SEP01", "descricao": "Reabertura fictícia com mais de vinte letras."}
+    nova = cliente.solicitacoes_criar({**corpo, "protocolo_origem": decurso}, "chave-ficticia-0000000002")
+    assert nova["protocolo_origem"] == decurso
+    respondida = cliente.solicitacoes_listar_minhas(["respondida"])["itens"][0]["protocolo"]
+    with pytest.raises(ErroApi) as erro:
+        cliente.solicitacoes_criar({**corpo, "protocolo_origem": respondida}, "chave-ficticia-0000000003")
+    assert erro.value.status == 422
+
+
+def test_mock_complementar_e_cancelar_respeitam_a_situacao(contrato):
+    cliente = cliente_mock()
+    pendente = cliente.solicitacoes_listar_minhas(["aguardando_complementacao"])["itens"][0]["protocolo"]
+    with pytest.raises(ErroApi) as vazio:
+        cliente.solicitacoes_complementar(pendente, {}, CHAVE_IDEMPOTENCIA)
+    assert vazio.value.status == 422
+    feita = cliente.solicitacoes_complementar(pendente, {"texto": "Segue a informação."}, CHAVE_IDEMPOTENCIA)
+    validar(contrato, feita, schema("SolicitacaoDetalhe"))
+    assert (feita["situacao"], feita["pendencias"], feita["linha_do_tempo"][-1]["situacao"]) == (
+        "em_processamento",
+        [],
+        "em_processamento",
+    )
+    with pytest.raises(ErroApi) as fora:
+        cliente.solicitacoes_complementar(pendente, {"texto": "De novo."}, "chave-ficticia-0000000009")
+    assert (fora.value.status, fora.value.extras["situacao_atual"]) == (409, "em_processamento")
+    with pytest.raises(ErroApi) as nao_cancela:
+        cliente.solicitacoes_cancelar(pendente)
+    assert nao_cancela.value.status == 409
+    recebida = cliente.solicitacoes_listar_minhas(["recebida"])["itens"][0]["protocolo"]
+    cancelada = cliente.solicitacoes_cancelar(recebida)
+    validar(contrato, cancelada, schema("SolicitacaoDetalhe"))
+    assert cancelada["situacao"] == "cancelada"
+
+
+def test_mock_anexos_em_memoria_da_sessao():
+    estado: dict = {}
+    cliente = cliente_mock(estado=estado)
+    with pytest.raises(ErroApi) as tipo:
+        cliente.anexos_enviar("script.exe", b"MZ", "application/x-msdownload")
+    assert tipo.value.tipo_curto == "tipo-arquivo-nao-permitido"
+    with pytest.raises(ErroApi) as grande:
+        cliente.anexos_enviar("grande.pdf", b"0" * (TAMANHO_MAXIMO_ANEXO + 1), "application/pdf")
+    assert grande.value.status == 413
+    anexo = cliente.anexos_enviar("../nota fiscal<1>.pdf", b"%PDF ficticio", "application/pdf")
+    assert anexo["nome_arquivo"] == "nota fiscal_1_.pdf"  # nome sanitizado, sem pasta
+    assert (
+        cliente.anexos_enviar("copia.pdf", b"%PDF ficticio", "application/pdf")["id"] == anexo["id"]
+    )  # RN05
+    assert cliente.anexos_baixar(anexo["id"]) == b"%PDF ficticio"
+    with pytest.raises(ErroApi) as alheio:
+        cliente_mock("gestor", estado).anexos_baixar(anexo["id"])
+    assert alheio.value.status == 404
+    cliente.anexos_excluir(anexo["id"])
+    with pytest.raises(ErroApi):
+        cliente.anexos_baixar(anexo["id"])
+    assert estado["anexos"] == {}  # o arquivo ficou só no dicionário da sessão e saiu dele
+
+
+def test_http_solicitacoes_caminhos_cabecalhos_e_filtro():
+    pedidos: list[httpx.Request] = []
+
+    def rota(pedido: httpx.Request) -> httpx.Response:
+        pedidos.append(pedido)
+        if pedido.url.path.endswith("/conteudo"):
+            return httpx.Response(200, content=b"%PDF", headers={"Content-Type": "application/octet-stream"})
+        if pedido.method == "DELETE":
+            return httpx.Response(204)
+        if pedido.url.path == "/v1/solicitacoes" and pedido.method == "GET":
+            return httpx.Response(200, json={"itens": [], "total": 0, "pagina": 1, "por_pagina": 20})
+        return httpx.Response(200, json={"protocolo": "SEPLAG-2026-000123"})
+
+    cliente = cliente_http(rota)
+    cliente.solicitacoes_listar_minhas(["cancelada", "cancelada_por_decurso"], pagina=2)
+    assert pedidos[-1].url.params.get_list("situacao") == ["cancelada", "cancelada_por_decurso"]
+    assert pedidos[-1].url.params["pagina"] == "2"
+    cliente.solicitacoes_criar({"servico": "SEP07", "descricao": "x" * 20}, CHAVE_IDEMPOTENCIA)
+    assert pedidos[-1].headers["Idempotency-Key"] == CHAVE_IDEMPOTENCIA
+    assert json.loads(pedidos[-1].content)["servico"] == "SEP07"
+    cliente.solicitacoes_obter("SEPLAG-2026-000123")
+    assert pedidos[-1].url.path == "/v1/solicitacoes/SEPLAG-2026-000123"
+    cliente.solicitacoes_complementar("SEPLAG-2026-000123", {"texto": "ok"}, CHAVE_IDEMPOTENCIA)
+    assert pedidos[-1].url.path.endswith("/complementacao")
+    assert pedidos[-1].headers["Idempotency-Key"] == CHAVE_IDEMPOTENCIA
+    cliente.solicitacoes_cancelar("SEPLAG-2026-000123")
+    assert pedidos[-1].url.path.endswith("/cancelamento")
+    cliente.anexos_enviar("a.pdf", b"%PDF", "application/pdf")
+    assert pedidos[-1].headers["Content-Type"].startswith("multipart/form-data")
+    assert b'name="arquivo"; filename="a.pdf"' in pedidos[-1].content
+    anexo_id = "00000000-0000-4000-a000-000000000001"
+    assert cliente.anexos_baixar(anexo_id) == b"%PDF"
+    cliente.anexos_excluir(anexo_id)
+    assert pedidos[-1].method == "DELETE" and pedidos[-1].url.path == f"/v1/anexos/{anexo_id}"
+    assert all("/v1/revisao" not in p.url.path for p in pedidos)  # o solicitante nunca usa a revisão
+
+
+def test_http_repete_a_mesma_chave_depois_do_refresh():
+    chaves: list[str] = []
+    respostas = iter([httpx.Response(401), _tokens_novos(), httpx.Response(201, json={"protocolo": "x"})])
+
+    def rota(pedido: httpx.Request) -> httpx.Response:
+        if pedido.url.path == "/v1/solicitacoes":
+            chaves.append(pedido.headers["Idempotency-Key"])
+        return next(respostas)
+
+    cliente_http(rota).solicitacoes_criar({"servico": "SEP07", "descricao": "x" * 20}, CHAVE_IDEMPOTENCIA)
+    assert chaves == [CHAVE_IDEMPOTENCIA, CHAVE_IDEMPOTENCIA]
+
+
+def _tokens_novos() -> httpx.Response:
+    return httpx.Response(200, json={**TOKENS, "access_token": "novo", "refresh_token": "novo-refresh"})
+
+
+@pytest.mark.parametrize("protocolo", ["../v1/revisao/fila", "SEPLAG-26-1", "", "SEPLAG-2026-000123/x"])
+def test_http_recusa_protocolo_fora_do_formato_sem_chamar_a_api(protocolo):
+    def rota(pedido: httpx.Request) -> httpx.Response:  # pragma: no cover - não pode ser chamada
+        raise AssertionError(pedido.url)
+
+    with pytest.raises(ValueError):
+        cliente_http(rota).solicitacoes_obter(protocolo)
+
+
+def test_409_em_andamento_pede_para_esperar():
+    erro = ErroApi(409, type=f"{PREFIXO}em-andamento", retry_after=2)
+    assert erro.mensagem_amigavel == "Ainda estamos registrando. Não feche esta página."
