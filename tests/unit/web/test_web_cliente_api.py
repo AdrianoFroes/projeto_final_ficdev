@@ -5,6 +5,7 @@ Sem rede: o cliente HTTP usa `httpx.MockTransport`.
 
 import json
 import logging
+import threading
 from pathlib import Path
 
 import httpx
@@ -14,9 +15,11 @@ from cliente_api import (
     PERFIS,
     ClienteHttp,
     ClienteMock,
+    ConfiguracaoInvalida,
     ErroApi,
     criar_cliente,
     modo_mock,
+    url_da_api,
 )
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
@@ -77,6 +80,8 @@ def test_mock_notificacoes_valido_contra_resposta_do_contrato(contrato, perfil):
 def test_mock_servicos_valido_e_com_os_rotulos_do_catalogo(contrato):
     servicos = ClienteMock().listar_servicos()
     validar(contrato, servicos, RESPOSTA_SERVICOS)
+    for servico in servicos:
+        validar(contrato, servico, schema("Servico"))
     assert {s["codigo"]: s["tag"] for s in servicos} == {
         "SEP01": "Concursos",
         "SEP02": "Posse",
@@ -156,6 +161,56 @@ def test_criar_cliente_escolhe_pelo_ambiente():
     assert criar_cliente(ambiente={})._url_base == "http://localhost:8000"
 
 
+def test_mock_descricao_e_a_do_catalogo_do_dominio_e_sem_perguntas_inventadas():
+    dominio = json.loads((RAIZ / "config" / "dominio" / "servicos.json").read_text(encoding="utf-8"))
+    descricoes = {s["codigo"]: s["descricao"] for s in dominio["servicos"]}
+    for servico in ClienteMock().listar_servicos():
+        assert servico["descricao"] == descricoes[servico["codigo"]]
+        assert servico["perguntas_exemplo"] == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["http://localhost:8000", "http://127.0.0.1:8000/", "https://api.exemplo.gov.br", "https://localhost"],
+)
+def test_api_url_aceita_https_ou_local(url):
+    assert url_da_api({"API_URL": url}) == url
+
+
+@pytest.mark.parametrize(
+    "url", ["http://api.exemplo.gov.br", "http://10.0.0.5:8000", "ftp://api.exemplo.gov.br", "api.exemplo"]
+)
+def test_api_url_sem_https_fora_do_local_e_recusada(url):
+    with pytest.raises(ConfiguracaoInvalida):
+        url_da_api({"API_URL": url})
+    with pytest.raises(ConfiguracaoInvalida):
+        criar_cliente(ambiente={"API_URL": url})
+
+
+def test_mock_e_recusado_em_producao():
+    with pytest.raises(ConfiguracaoInvalida):
+        modo_mock({"MOCK": "1", "AMBIENTE": "producao"})
+    with pytest.raises(ConfiguracaoInvalida):
+        criar_cliente(ambiente={"MOCK": "1", "AMBIENTE": " Producao "})
+    assert modo_mock({"MOCK": "1", "AMBIENTE": "desenvolvimento"})
+    assert not modo_mock({"MOCK": "0", "AMBIENTE": "producao"})
+
+
+def test_criar_cliente_le_os_tokens_a_cada_chamada():
+    sessao = Sessao(None)
+    pedidos: list[httpx.Request] = []
+
+    def rota(pedido: httpx.Request) -> httpx.Response:
+        pedidos.append(pedido)
+        return httpx.Response(200, json=USUARIO)
+
+    cliente = criar_cliente(sessao.obter, guardar_tokens=sessao.guardar, ambiente={})
+    cliente._transporte = httpx.MockTransport(rota)
+    sessao.tokens = TOKENS  # login depois de o cliente existir
+    cliente.auth_eu()
+    assert pedidos[0].headers["Authorization"] == "Bearer token-de-acesso-ficticio"
+
+
 # ------------------------------------------------------------------ cliente HTTP
 TOKENS = {
     "access_token": "token-de-acesso-ficticio",
@@ -188,9 +243,31 @@ def problema(status: int, tipo: str, **extras) -> httpx.Response:
     )
 
 
-def cliente_http(rota, **kwargs) -> ClienteHttp:
+class Sessao:
+    """Imita o `st.session_state`: os clientes leem e gravam os tokens aqui."""
+
+    def __init__(self, tokens=TOKENS) -> None:
+        self.tokens = tokens
+        self.gravados: list = []
+        self.trava = threading.Lock()
+
+    def obter(self):
+        return self.tokens
+
+    def guardar(self, tokens) -> None:
+        self.gravados.append(tokens)
+        self.tokens = tokens
+
+
+def cliente_http(rota, sessao: Sessao | None = None, **kwargs) -> ClienteHttp:
+    sessao = sessao or Sessao()
     return ClienteHttp(
-        "http://api.teste", kwargs.pop("tokens", TOKENS), transporte=httpx.MockTransport(rota), **kwargs
+        "http://api.teste",
+        sessao.obter,
+        guardar_tokens=sessao.guardar,
+        trava=sessao.trava,
+        transporte=httpx.MockTransport(rota),
+        **kwargs,
     )
 
 
@@ -302,9 +379,12 @@ def test_http_sem_conexao_vira_status_0():
     assert len(erro.value.codigo_suporte) == 8
 
 
+NOVOS = {**TOKENS, "access_token": "token-novo", "refresh_token": "n" * 40}
+
+
 def test_http_401_renova_o_token_uma_vez_e_repete():
-    novos = {**TOKENS, "access_token": "token-novo", "refresh_token": "n" * 40}
-    renovados: list = []
+    novos = NOVOS
+    sessao = Sessao()
     chamadas: list[str] = []
 
     def rota(pedido: httpx.Request) -> httpx.Response:
@@ -316,26 +396,141 @@ def test_http_401_renova_o_token_uma_vez_e_repete():
             return httpx.Response(200, json=USUARIO)
         return problema(401, "nao-autenticado")
 
-    assert cliente_http(rota, ao_renovar_tokens=renovados.append).auth_eu() == USUARIO
+    assert cliente_http(rota, sessao).auth_eu() == USUARIO
     assert chamadas == [
         "/v1/auth/eu Bearer token-de-acesso-ficticio",
         "/v1/auth/refresh -",
         "/v1/auth/eu Bearer token-novo",
     ]
-    assert renovados == [novos]
+    assert sessao.gravados == [novos]
+    assert sessao.tokens == novos
 
 
-def test_http_401_com_refresh_recusado_encerra_a_sessao():
-    renovados: list = []
+def _rota_refresh(resposta_refresh):
+    """Rota com 401 em `/v1/auth/eu` e `resposta_refresh` (Response ou exceção) no refresh."""
 
     def rota(pedido: httpx.Request) -> httpx.Response:
+        if pedido.url.path == "/v1/auth/refresh":
+            if isinstance(resposta_refresh, Exception):
+                raise resposta_refresh
+            return resposta_refresh
         return problema(401, "nao-autenticado")
 
+    return rota
+
+
+@pytest.mark.parametrize(
+    "resposta_refresh",
+    [
+        problema(401, "nao-autenticado"),
+        problema(400, "refresh-invalido"),
+        problema(422, "validacao"),
+        httpx.Response(200, json={"access_token": "so-o-acesso", "token_type": "Bearer"}),
+        httpx.Response(200, json={**NOVOS, "refresh_token": ""}),
+        httpx.Response(200, text="nao e json"),
+    ],
+    ids=["401", "400", "422", "200-sem-chaves", "200-refresh-vazio", "200-sem-json"],
+)
+def test_http_refresh_recusado_ou_invalido_encerra_a_sessao(resposta_refresh):
+    sessao = Sessao()
     with pytest.raises(ErroApi) as erro:
-        cliente_http(rota, ao_renovar_tokens=renovados.append).auth_eu()
+        cliente_http(_rota_refresh(resposta_refresh), sessao).auth_eu()
     assert erro.value.status == 401
-    assert renovados == [None]
+    assert sessao.gravados == [None]
+    assert sessao.tokens is None
     assert "Entre de novo" in erro.value.mensagem_amigavel
+
+
+@pytest.mark.parametrize(
+    ("resposta_refresh", "status"),
+    [
+        (problema(503, "servico-indisponivel"), 503),
+        (problema(429, "muitas-requisicoes"), 429),
+        (problema(500, "erro-interno"), 500),
+        (httpx.Response(502, text="Bad Gateway"), 502),
+        (httpx.ConnectError("recusada"), 0),
+        (httpx.ReadTimeout("demorou"), 0),
+    ],
+    ids=["503", "429", "500", "502-sem-corpo", "sem-conexao", "timeout"],
+)
+def test_http_refresh_com_falha_passageira_mantem_os_tokens(resposta_refresh, status):
+    sessao = Sessao()
+    with pytest.raises(ErroApi) as erro:
+        cliente_http(_rota_refresh(resposta_refresh), sessao).auth_eu()
+    assert erro.value.status == status
+    assert sessao.gravados == []
+    assert sessao.tokens == TOKENS
+
+
+def test_http_refresh_503_no_login_mostra_login_indisponivel():
+    sessao = Sessao()
+    with pytest.raises(ErroApi) as erro:
+        cliente_http(_rota_refresh(problema(503, "servico-indisponivel")), sessao).auth_eu()
+    assert erro.value.mensagem_amigavel == "Login temporariamente indisponível. Tente de novo mais tarde."
+
+
+def test_http_sem_tokens_na_sessao_nao_tenta_refresh():
+    chamadas: list[str] = []
+
+    def rota(pedido: httpx.Request) -> httpx.Response:
+        chamadas.append(pedido.url.path)
+        return problema(401, "nao-autenticado")
+
+    with pytest.raises(ErroApi):
+        cliente_http(rota, Sessao(None)).auth_eu()
+    assert chamadas == ["/v1/auth/eu"]
+
+
+def test_http_outro_cliente_ja_renovou_usa_os_tokens_novos_sem_refresh():
+    sessao = Sessao()
+    chamadas: list[str] = []
+
+    def rota(pedido: httpx.Request) -> httpx.Response:
+        chamadas.append(f"{pedido.url.path} {pedido.headers.get('Authorization', '-')}")
+        if pedido.headers.get("Authorization") == "Bearer token-novo":
+            return httpx.Response(200, json=USUARIO)
+        sessao.tokens = NOVOS  # outro cliente renovou enquanto esta chamada estava no ar
+        return problema(401, "nao-autenticado")
+
+    assert cliente_http(rota, sessao).auth_eu() == USUARIO
+    assert chamadas == ["/v1/auth/eu Bearer token-de-acesso-ficticio", "/v1/auth/eu Bearer token-novo"]
+
+
+def test_http_dois_clientes_da_mesma_sessao_fazem_um_unico_refresh():
+    sessao = Sessao()
+    barreira = threading.Barrier(2, timeout=5)
+    refreshes: list[str] = []
+    contador = threading.Lock()
+
+    def rota(pedido: httpx.Request) -> httpx.Response:
+        if pedido.url.path == "/v1/auth/refresh":
+            with contador:
+                refreshes.append(json.loads(pedido.content)["refresh_token"])
+            return httpx.Response(200, json=NOVOS)
+        if pedido.headers.get("Authorization") == "Bearer token-novo":
+            return httpx.Response(200, json=USUARIO)
+        barreira.wait()  # os dois recebem 401 com o token antigo antes de qualquer refresh
+        return problema(401, "nao-autenticado")
+
+    clientes = [cliente_http(rota, sessao), cliente_http(rota, sessao)]
+    resultados: list = []
+    falhas: list[BaseException] = []
+
+    def chamar(cliente: ClienteHttp) -> None:
+        try:
+            resultados.append(cliente.auth_eu())
+        except BaseException as erro:  # a falha da thread aparece no assert abaixo
+            falhas.append(erro)
+
+    threads = [threading.Thread(target=chamar, args=(c,)) for c in clientes]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=10)
+    assert falhas == []
+    assert resultados == [USUARIO, USUARIO]
+    assert refreshes == ["r" * 40]  # UM único POST de refresh, com o refresh original
+    assert sessao.gravados == [NOVOS]
 
 
 def test_http_sair_aceita_204():
@@ -364,6 +559,45 @@ def test_segregacao_sem_detail_usa_o_texto_dos_fluxos():
     assert erro.mensagem_amigavel == (
         "Quem editou a última versão não pode aprová-la. Peça a outro revisor ou ao gestor."
     )
+
+
+def test_servico_indisponivel_vem_antes_do_texto_tecnico():
+    tipo = f"{PREFIXO}servico-indisponivel"
+    no_login = ErroApi(503, type=tipo, caminho="/v1/auth/login")
+    outra_tela = ErroApi(503, type=tipo, caminho="/v1/servicos")
+    assert no_login.tecnico and outra_tela.tecnico  # continua mostrando o código para suporte
+    assert no_login.mensagem_amigavel == "Login temporariamente indisponível. Tente de novo mais tarde."
+    assert outra_tela.mensagem_amigavel == (
+        "Este serviço está temporariamente indisponível. Tente de novo mais tarde."
+    )
+    # 503 sem o `type` do contrato continua com o texto técnico
+    assert ErroApi(503, caminho="/v1/auth/login").mensagem_amigavel.startswith("Não conseguimos")
+
+
+def test_http_503_no_auth_guarda_o_caminho(contrato):
+    resposta = problema(503, "servico-indisponivel")
+    validar(contrato, resposta.json(), schema("Problema"))
+    with pytest.raises(ErroApi) as erro:
+        cliente_http(lambda _: resposta).auth_eu()
+    assert erro.value.caminho == "/v1/auth/eu"
+    assert erro.value.mensagem_amigavel == "Login temporariamente indisponível. Tente de novo mais tarde."
+
+
+def test_409_versao_desatualizada_usa_o_texto_dos_fluxos(contrato):
+    resposta = problema(409, "versao-desatualizada", versao_atual=4)
+    validar(contrato, resposta.json(), schema("Problema"))
+    with pytest.raises(ErroApi) as erro:
+        cliente_http(lambda _: resposta).auth_eu()
+    assert erro.value.extras == {"versao_atual": 4}
+    assert erro.value.mensagem_amigavel == (
+        "Alguém salvou uma versão nova enquanto você editava. Seu texto foi mantido aqui."
+    )
+
+
+def test_tipos_de_problema_da_web_existem_no_contrato():
+    texto = (RAIZ / "contracts" / "openapi.yaml").read_text(encoding="utf-8")
+    for tipo in ("servico-indisponivel", "versao-desatualizada", "transicao-invalida", "sem-permissao"):
+        assert f"{PREFIXO}{tipo}" in texto
 
 
 def test_texto_longo_para_audio():

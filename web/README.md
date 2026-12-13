@@ -17,6 +17,14 @@ No Windows (PowerShell): `$env:MOCK="1"; streamlit run web/Inicio.py`.
 Com `MOCK=1`, a página **Entrar** mostra o atalho de teste **"Entrar como (MOCK)"** com os 7 perfis
 (docs/01 §5). Ele só aparece com `MOCK=1` e a barra lateral avisa que o modo de teste está ligado.
 
+Variáveis de ambiente lidas pela web (nenhum segredo):
+
+| Variável | Uso |
+|---|---|
+| `MOCK` | `1` liga os dados fictícios. Recusado (erro `ConfiguracaoInvalida`) com `AMBIENTE=producao`. |
+| `API_URL` | URL base da API (padrão `http://localhost:8000`). Fora de `localhost`/`127.0.0.1`, só `https`. |
+| `AMBIENTE` | O mesmo indicador de `seplag_ia.core.config` (`desenvolvimento`, `teste`, `preview`, `producao`). Defina `producao` no deploy da web. |
+
 Testes: `pytest tests/unit/web -q` (AppTest, sem navegador e sem rede).
 
 ## Estrutura
@@ -24,7 +32,7 @@ Testes: `pytest tests/unit/web -q` (AppTest, sem navegador e sem rede).
 | Caminho | O que é |
 |---|---|
 | `Inicio.py` | Ponto de entrada: preferências e CSS, `st.navigation` (escondido), barra lateral, página atual ou estado de bloqueio, aviso de protótipo. |
-| `cliente_api.py` | **Único** ponto de acesso à API (`httpx`), com `MOCK=1`, renovação do token, `X-Correlation-ID` e erros RFC 7807 em `ErroApi`. |
+| `cliente_api.py` | **Único** ponto de acesso à API (`httpx`), com `MOCK=1`, renovação do token serializada por sessão (lê os tokens do `session_state` a cada chamada; só 400/401/422 no refresh encerram a sessão), `X-Correlation-ID` e erros RFC 7807 em `ErroApi`. |
 | `mock/*.json` | Dados fictícios no formato do `contracts/openapi.yaml` (os testes validam). |
 | `paginas/` | Uma página por arquivo (`publico_*`, `cidadao_*`, `equipe_*`, `gestao_*`, `conta_*`, `ajuda`). |
 | `componentes/navegacao.py` | Mapa página × permissão × seção (fluxos §3). Python puro. |

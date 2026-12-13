@@ -9,12 +9,15 @@ Dois modos, escolhidos pela variável de ambiente `MOCK`:
 - `MOCK=1`: `ClienteMock` devolve dados FICTÍCIOS de `web/mock/*.json`, no formato dos schemas do
   contrato (os testes validam isso contra o openapi.yaml). Serve para trabalhar antes da API existir.
 - Sem `MOCK`: `ClienteHttp` chama a API com `httpx` (dependência do pyproject), com timeout,
-  `X-Correlation-ID` por requisição, uma tentativa de renovar o token no 401 e erros RFC 7807
-  convertidos em `ErroApi`.
+  `X-Correlation-ID` por requisição, uma tentativa de renovar o token no 401 (serializada por
+  sessão, ver `ClienteHttp`) e erros RFC 7807 convertidos em `ErroApi`.
 
-Variáveis de ambiente: `MOCK` ("1" liga o mock) e `API_URL` (URL base da API, padrão
-`http://localhost:8000`). Segurança: token e dado pessoal nunca vão para log; o log só tem método,
-caminho, status e correlation_id.
+Variáveis de ambiente: `MOCK` ("1" liga o mock), `API_URL` (URL base da API, padrão
+`http://localhost:8000`; fora de localhost/127.0.0.1 precisa ser `https`) e `AMBIENTE` (o mesmo
+indicador de `seplag_ia.core.config`: `desenvolvimento`, `teste`, `preview` ou `producao`; com
+`producao`, `MOCK=1` é recusado). Configuração inválida levanta `ConfiguracaoInvalida`.
+Segurança: token e dado pessoal nunca vão para log; o log só tem método, caminho, status e
+correlation_id.
 
 Para crescer: acrescente o método no `ClienteApi` (Protocol), implemente nos dois clientes, ponha o
 dado fictício em `web/mock/` e acrescente a validação contra o schema em
@@ -27,11 +30,13 @@ import copy
 import json
 import logging
 import os
+import threading
 import uuid
 from collections.abc import Callable, Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal, NotRequired, Protocol, TypedDict
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -41,6 +46,9 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 VARIAVEL_MOCK = "MOCK"
 VARIAVEL_URL = "API_URL"
+VARIAVEL_AMBIENTE = "AMBIENTE"  # mesmo nome e valores de `seplag_ia.core.config`
+AMBIENTES_SEM_MOCK = frozenset({"producao"})
+HOSTS_LOCAIS = frozenset({"localhost", "127.0.0.1"})
 URL_PADRAO = "http://localhost:8000"
 TIMEOUT_PADRAO = httpx.Timeout(10.0, connect=5.0)
 PASTA_MOCK = Path(__file__).resolve().parent / "mock"
@@ -97,11 +105,20 @@ class CampoObrigatorio(TypedDict):
     opcoes: NotRequired[list[str]]
 
 
+class FonteDocumento(TypedDict):
+    """Schema `FonteDocumento`: trecho do acervo que comprova um dado do catálogo."""
+
+    documento_id: str
+    trecho: str
+    url: NotRequired[str]
+
+
 class CanalOficial(TypedDict, total=False):
-    """Item de `Servico.canais_oficiais`."""
+    """Item de `Servico.canais_oficiais` (a API só publica canal com `fonte`, 1.3.0)."""
 
     nome: str
     url: str
+    fonte: FonteDocumento
 
 
 class Servico(TypedDict):
@@ -112,6 +129,8 @@ class Servico(TypedDict):
     tag: str
     tipo_atendimento: str
     aceita_solicitacao_formal: bool
+    descricao: NotRequired[str]  # texto curto dos cartões (1.3.0), até 160 caracteres
+    perguntas_exemplo: NotRequired[list[str]]  # vazia/ausente: a web não mostra sugestões
     campos_obrigatorios: NotRequired[list[CampoObrigatorio]]
     anexos_obrigatorios: NotRequired[list[str]]
     canais_oficiais: NotRequired[list[CanalOficial]]
@@ -127,6 +146,7 @@ class Notificacao(TypedDict):
     lida: bool
     texto: NotRequired[str]
     protocolo: NotRequired[str | None]
+    relatorio_id: NotRequired[str | None]  # em `relatorio_pronto_revisao` (1.3.0)
 
 
 class PaginaNotificacoes(TypedDict):
@@ -146,6 +166,10 @@ _MENSAGENS_POR_TIPO = {
     "transicao-invalida": (
         "Este pedido mudou de situação enquanto você trabalhava. Os dados foram atualizados."
     ),
+    # 409 de edição concorrente (1.3.0, L20); texto da fluxos §7.
+    "versao-desatualizada": (
+        "Alguém salvou uma versão nova enquanto você editava. Seu texto foi mantido aqui."
+    ),
     "texto-longo-para-audio": (
         "Esta resposta é longa demais para ouvir. Leia o texto ou use o leitor de tela."
     ),
@@ -162,6 +186,14 @@ _MENSAGENS_POR_STATUS = {
 # 403 segregacao-de-funcoes: a web mostra o `detail` da API; este texto só entra se ele vier vazio.
 _MENSAGEM_SEGREGACAO = "Quem editou a última versão não pode aprová-la. Peça a outro revisor ou ao gestor."
 _MENSAGEM_TECNICA = "Não conseguimos falar com o servidor agora. Tente de novo em instantes."
+# 503 `servico-indisponivel`: dependência não configurada no ambiente (contrato, ServicoIndisponivel).
+_MENSAGEM_INDISPONIVEL_AUTH = "Login temporariamente indisponível. Tente de novo mais tarde."
+_MENSAGEM_INDISPONIVEL = "Este serviço está temporariamente indisponível. Tente de novo mais tarde."
+_PREFIXO_AUTH = "/v1/auth/"
+
+
+class ConfiguracaoInvalida(ValueError):
+    """`API_URL` sem https fora do localhost, ou `MOCK=1` com `AMBIENTE=producao`."""
 
 
 class ErroApi(Exception):
@@ -169,7 +201,8 @@ class ErroApi(Exception):
 
     Atributos: `status` (0 = sem resposta: timeout ou sem conexão), `type`, `title`, `detail`,
     `correlation_id` (o da resposta ou, sem resposta, o que a web enviou), `erros` (422, por campo),
-    `retry_after` (429, em segundos) e `extras` (demais campos, ex.: `situacao_atual`).
+    `retry_after` (429, em segundos), `extras` (demais campos, ex.: `situacao_atual`) e `caminho`
+    (rota chamada, para escolher o texto do 503 `servico-indisponivel`).
     """
 
     def __init__(
@@ -182,6 +215,7 @@ class ErroApi(Exception):
         erros: list[dict[str, str]] | None = None,
         retry_after: int | None = None,
         extras: Mapping[str, Any] | None = None,
+        caminho: str = "",
     ) -> None:
         self.status = status
         self.type = type
@@ -191,6 +225,7 @@ class ErroApi(Exception):
         self.erros = list(erros or [])
         self.retry_after = retry_after
         self.extras = dict(extras or {})
+        self.caminho = caminho
         super().__init__(f"{status} {title or type}".strip())
 
     @property
@@ -211,6 +246,10 @@ class ErroApi(Exception):
     @property
     def mensagem_amigavel(self) -> str:
         """Texto acionável para a pessoa (fluxos §7). Nunca mostra a permissão técnica."""
+        if self.tipo_curto == "servico-indisponivel":  # antes de `tecnico`: é um 503
+            if self.caminho.startswith(_PREFIXO_AUTH):
+                return _MENSAGEM_INDISPONIVEL_AUTH
+            return _MENSAGEM_INDISPONIVEL
         if self.tecnico:
             return _MENSAGEM_TECNICA
         if self.tipo_curto == "segregacao-de-funcoes":
@@ -231,6 +270,7 @@ class ErroApi(Exception):
         corpo: Mapping[str, Any] | None,
         correlation_id: str | None = None,
         retry_after: int | None = None,
+        caminho: str = "",
     ) -> ErroApi:
         """Monta o erro a partir do corpo `problem+json` (ou sem corpo, como o 413 da Vercel)."""
         dados = dict(corpo or {})
@@ -244,6 +284,7 @@ class ErroApi(Exception):
             erros=[e for e in dados.get("erros") or [] if isinstance(e, dict)],
             retry_after=retry_after,
             extras={k: v for k, v in dados.items() if k not in conhecidos},
+            caminho=caminho,
         )
 
     @classmethod
@@ -261,6 +302,7 @@ class ErroApi(Exception):
             corpo,
             correlation_id=resposta.headers.get("X-Correlation-ID") or correlation_id_enviado,
             retry_after=int(retry) if retry and retry.isdigit() else None,
+            caminho=resposta.request.url.path,
         )
 
 
@@ -291,34 +333,63 @@ class ClienteApi(Protocol):
         ...
 
 
-AoRenovarTokens = Callable[[Tokens | None], None]
+ObterTokens = Callable[[], Tokens | None]
+GuardarTokens = Callable[[Tokens | None], None]
 AoRegistrarCorrelacao = Callable[[str], None]
+
+# Respostas do refresh que encerram a sessão (refresh inválido, expirado, reusado ou corpo recusado).
+# Qualquer outra (429, 503 `servico-indisponivel`, 5xx, sem conexão) é passageira: os tokens ficam.
+STATUS_REFRESH_DEFINITIVO = frozenset({400, 401, 422})
+_CHAVES_TOKENS = frozenset(Tokens.__annotations__)
+
+
+def _tokens_validos(dados: Any) -> bool:
+    """True se `dados` tem todas as chaves do schema `Tokens`, com os tokens em texto não vazio."""
+    return (
+        isinstance(dados, dict)
+        and _CHAVES_TOKENS.issubset(dados)
+        and all(isinstance(dados[c], str) and dados[c] for c in ("access_token", "refresh_token"))
+    )
 
 
 # ------------------------------------------------------------------ cliente HTTP real
 class ClienteHttp:
     """Cliente da API real com `httpx`.
 
-    `tokens` vem do `st.session_state`. Em 401, tenta `POST /v1/auth/refresh` uma vez; se der certo,
-    chama `ao_renovar_tokens(novos)` e repete a chamada; se não, chama `ao_renovar_tokens(None)` (a
-    sessão terminou) e levanta o 401. `ao_registrar_correlacao` recebe o correlation_id de cada
-    chamada, para a tela mostrar o "código para suporte". `transporte` serve aos testes
-    (`httpx.MockTransport`).
+    O cliente NÃO guarda cópia dos tokens: `obter_tokens()` lê o `st.session_state` a cada chamada
+    e `guardar_tokens(novos | None)` grava lá. Assim, vários clientes da mesma sessão enxergam
+    sempre o par de tokens mais recente.
+
+    Em 401, renova uma vez com `POST /v1/auth/refresh`, dentro de `trava` (um `threading.Lock` POR
+    SESSÃO, dado por `componentes/sessao.py`). O refresh token é de uso único e a API revoga a
+    sessão inteira se ele for reusado (RNF-SEG-04), então:
+
+    - já dentro da trava, se o refresh guardado não é mais o que esta chamada usou, outro cliente
+      já renovou: usa os tokens novos e repete a chamada, sem novo POST de refresh;
+    - 200 com todas as chaves de `Tokens`: guarda e repete a chamada;
+    - 400, 401, 422 ou 200 sem as chaves de `Tokens`: encerra a sessão (`guardar_tokens(None)`) e
+      levanta o 401 original;
+    - 429, 503, outros 5xx e falta de conexão: levanta o `ErroApi` do refresh e MANTÉM os tokens.
+
+    `ao_registrar_correlacao` recebe o correlation_id de cada chamada, para a tela mostrar o
+    "código para suporte". `transporte` serve aos testes (`httpx.MockTransport`).
     """
 
     def __init__(
         self,
         url_base: str = URL_PADRAO,
-        tokens: Tokens | None = None,
+        obter_tokens: ObterTokens | None = None,
         *,
-        ao_renovar_tokens: AoRenovarTokens | None = None,
+        guardar_tokens: GuardarTokens | None = None,
+        trava: threading.Lock | None = None,
         ao_registrar_correlacao: AoRegistrarCorrelacao | None = None,
         timeout: httpx.Timeout = TIMEOUT_PADRAO,
         transporte: httpx.BaseTransport | None = None,
     ) -> None:
         self._url_base = url_base.rstrip("/")
-        self._tokens = tokens
-        self._ao_renovar_tokens = ao_renovar_tokens
+        self._obter_tokens: ObterTokens = obter_tokens or (lambda: None)
+        self._guardar_tokens = guardar_tokens
+        self._trava = trava or threading.Lock()
         self._ao_registrar_correlacao = ao_registrar_correlacao
         self._timeout = timeout
         self._transporte = transporte
@@ -331,12 +402,12 @@ class ClienteHttp:
         *,
         params: Mapping[str, Any] | None,
         corpo: Any,
-        autenticado: bool,
+        tokens: Tokens | None,
     ) -> tuple[httpx.Response, str]:
         correlation_id = str(uuid.uuid4())
         cabecalhos = {"X-Correlation-ID": correlation_id, "Accept": "application/json"}
-        if autenticado and self._tokens:
-            cabecalhos["Authorization"] = f"Bearer {self._tokens['access_token']}"
+        if tokens:
+            cabecalhos["Authorization"] = f"Bearer {tokens['access_token']}"
         try:
             with httpx.Client(
                 base_url=self._url_base, timeout=self._timeout, transport=self._transporte
@@ -348,7 +419,9 @@ class ClienteHttp:
                 extra={"metodo": metodo, "caminho": caminho, "correlation_id": correlation_id},
             )
             self._registrar(correlation_id)
-            raise ErroApi(0, title="Sem conexão com o servidor", correlation_id=correlation_id) from erro
+            raise ErroApi(
+                0, title="Sem conexão com o servidor", correlation_id=correlation_id, caminho=caminho
+            ) from erro
         recebido = resposta.headers.get("X-Correlation-ID") or correlation_id
         self._registrar(recebido)
         logger.info(
@@ -366,25 +439,44 @@ class ClienteHttp:
         if self._ao_registrar_correlacao:
             self._ao_registrar_correlacao(correlation_id)
 
-    def _renovar(self) -> bool:
-        if not self._tokens:
-            return False
-        resposta, _ = self._enviar(
-            "POST",
-            "/v1/auth/refresh",
-            params=None,
-            corpo={"refresh_token": self._tokens["refresh_token"]},
-            autenticado=False,
-        )
-        if resposta.status_code != 200:
-            self._tokens = None
-            if self._ao_renovar_tokens:
-                self._ao_renovar_tokens(None)
-            return False
-        self._tokens = resposta.json()
-        if self._ao_renovar_tokens:
-            self._ao_renovar_tokens(self._tokens)
-        return True
+    def _encerrar_sessao(self) -> None:
+        if self._guardar_tokens:
+            self._guardar_tokens(None)
+
+    def _renovar(self, usados: Tokens) -> bool:
+        """Renova os tokens (serializado). True = há tokens novos para repetir a chamada.
+
+        False = sessão encerrada. Falha passageira levanta `ErroApi` e mantém os tokens.
+        """
+        with self._trava:
+            atuais = self._obter_tokens()
+            if not atuais:
+                return False
+            if atuais["refresh_token"] != usados["refresh_token"]:
+                return True  # outro cliente da sessão já renovou
+            resposta, enviado = self._enviar(
+                "POST",
+                "/v1/auth/refresh",
+                params=None,
+                corpo={"refresh_token": atuais["refresh_token"]},
+                tokens=None,
+            )
+            if resposta.status_code == 200:
+                try:
+                    novos = resposta.json()
+                except ValueError:
+                    novos = None
+                if _tokens_validos(novos):
+                    if self._guardar_tokens:
+                        self._guardar_tokens(novos)
+                    return True
+                logger.warning("api_refresh_resposta_invalida", extra={"correlation_id": enviado})
+                self._encerrar_sessao()
+                return False
+            if resposta.status_code in STATUS_REFRESH_DEFINITIVO:
+                self._encerrar_sessao()
+                return False
+            raise ErroApi.de_resposta(resposta, enviado)
 
     def _requisitar(
         self,
@@ -396,10 +488,11 @@ class ClienteHttp:
         autenticado: bool = True,
     ) -> Any:
         """Faz a chamada e devolve o JSON (ou None em 204). Erro HTTP vira `ErroApi`."""
-        resposta, enviado = self._enviar(metodo, caminho, params=params, corpo=corpo, autenticado=autenticado)
-        if resposta.status_code == 401 and autenticado and self._renovar():
+        tokens = self._obter_tokens() if autenticado else None
+        resposta, enviado = self._enviar(metodo, caminho, params=params, corpo=corpo, tokens=tokens)
+        if resposta.status_code == 401 and tokens and self._renovar(tokens):
             resposta, enviado = self._enviar(
-                metodo, caminho, params=params, corpo=corpo, autenticado=autenticado
+                metodo, caminho, params=params, corpo=corpo, tokens=self._obter_tokens()
             )
         if resposta.status_code >= 400:
             raise ErroApi.de_resposta(resposta, enviado)
@@ -535,25 +628,50 @@ class ClienteMock:
 
 # ------------------------------------------------------------------ fábrica
 def modo_mock(ambiente: Mapping[str, str] | None = None) -> bool:
-    """True quando `MOCK=1` (lido a cada chamada, para os testes poderem ligar e desligar)."""
+    """True quando `MOCK=1` (lido a cada chamada, para os testes poderem ligar e desligar).
+
+    Levanta `ConfiguracaoInvalida` se `MOCK=1` vier com `AMBIENTE=producao`: o login de teste e os
+    dados fictícios nunca podem ir ao ar.
+    """
     env = os.environ if ambiente is None else ambiente
-    return env.get(VARIAVEL_MOCK, "").strip() == "1"
+    ligado = env.get(VARIAVEL_MOCK, "").strip() == "1"
+    if ligado and env.get(VARIAVEL_AMBIENTE, "").strip().lower() in AMBIENTES_SEM_MOCK:
+        raise ConfiguracaoInvalida("MOCK=1 não é permitido com AMBIENTE=producao.")
+    return ligado
+
+
+def url_da_api(ambiente: Mapping[str, str] | None = None) -> str:
+    """`API_URL` (ou o padrão local). Exige `https` fora de localhost/127.0.0.1."""
+    env = os.environ if ambiente is None else ambiente
+    url = env.get(VARIAVEL_URL, "").strip() or URL_PADRAO
+    partes = urlsplit(url)
+    if partes.scheme not in ("http", "https") or not partes.hostname:
+        raise ConfiguracaoInvalida("API_URL precisa ser uma URL http(s) completa.")
+    if partes.scheme != "https" and partes.hostname not in HOSTS_LOCAIS:
+        raise ConfiguracaoInvalida("API_URL precisa usar https fora de localhost/127.0.0.1.")
+    return url
 
 
 def criar_cliente(
-    tokens: Tokens | None = None,
+    obter_tokens: ObterTokens | None = None,
     *,
-    ao_renovar_tokens: AoRenovarTokens | None = None,
+    guardar_tokens: GuardarTokens | None = None,
+    trava: threading.Lock | None = None,
     ao_registrar_correlacao: AoRegistrarCorrelacao | None = None,
     ambiente: Mapping[str, str] | None = None,
 ) -> ClienteMock | ClienteHttp:
-    """Cliente certo para o ambiente: `ClienteMock` com `MOCK=1`, senão `ClienteHttp` em `API_URL`."""
+    """Cliente certo para o ambiente: `ClienteMock` com `MOCK=1`, senão `ClienteHttp` em `API_URL`.
+
+    `obter_tokens` lê os tokens da sessão a cada chamada; `trava` é a trava de refresh da sessão.
+    """
     env = os.environ if ambiente is None else ambiente
+    obter = obter_tokens or (lambda: None)
     if modo_mock(env):
-        return ClienteMock(tokens, ao_registrar_correlacao=ao_registrar_correlacao)
+        return ClienteMock(obter(), ao_registrar_correlacao=ao_registrar_correlacao)
     return ClienteHttp(
-        env.get(VARIAVEL_URL, "").strip() or URL_PADRAO,
-        tokens,
-        ao_renovar_tokens=ao_renovar_tokens,
+        url_da_api(env),
+        obter,
+        guardar_tokens=guardar_tokens,
+        trava=trava,
         ao_registrar_correlacao=ao_registrar_correlacao,
     )

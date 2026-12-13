@@ -10,6 +10,7 @@ Chaves documentadas (todas definidas aqui; nenhuma outra parte da web inventa ch
 | `mensagem_topo` | `(tipo, texto)` mostrado uma vez no topo da área principal + toast (wireframes §1.4). |
 | `ir_para_pagina_inicial` | `True`: o `Inicio.py` vai para a página inicial (depois de entrar ou sair). |
 | `ultimo_correlation_id` | correlation_id da última chamada à API ("código para suporte" na Ajuda). |
+| `sessao_trava_refresh` | `threading.Lock` da sessão: serializa o `POST /v1/auth/refresh` (RNF-SEG-04). |
 | `s20_*` | valores dos controles do painel de acessibilidade. |
 
 As permissões são lidas UMA vez, no login (`iniciar`), e guardadas em `sessao_usuario`; o menu não
@@ -22,6 +23,7 @@ acessibilidade e os rascunhos ficam (wireframes §1.5, item 14).
 from __future__ import annotations
 
 import contextlib
+import threading
 from typing import Literal
 
 import streamlit as st
@@ -33,6 +35,10 @@ CHAVE_PREFERENCIAS = "preferencias_acessibilidade"
 CHAVE_MENSAGEM = "mensagem_topo"
 CHAVE_IR_INICIO = "ir_para_pagina_inicial"
 CHAVE_CORRELACAO = "ultimo_correlation_id"
+CHAVE_TRAVA_REFRESH = "sessao_trava_refresh"
+
+# Protege só a CRIAÇÃO da trava de cada sessão (setdefault do session_state não é atômico).
+_CRIACAO_TRAVA = threading.Lock()
 
 TipoMensagem = Literal["sucesso", "erro", "info"]
 
@@ -45,15 +51,35 @@ def _guardar_tokens(tokens: Tokens | None) -> None:
         st.session_state[CHAVE_TOKENS] = tokens
 
 
+def _obter_tokens() -> Tokens | None:
+    return st.session_state.get(CHAVE_TOKENS)
+
+
 def _guardar_correlacao(correlation_id: str) -> None:
     st.session_state[CHAVE_CORRELACAO] = correlation_id
 
 
+def _trava_refresh() -> threading.Lock:
+    """A trava de refresh desta sessão (criada na primeira vez; vive e morre com a sessão)."""
+    with _CRIACAO_TRAVA:
+        trava = st.session_state.get(CHAVE_TRAVA_REFRESH)
+        if trava is None:
+            trava = threading.Lock()
+            st.session_state[CHAVE_TRAVA_REFRESH] = trava
+        return trava
+
+
 def cliente() -> ClienteMock | ClienteHttp:
-    """Cliente da API com os tokens da sessão; renovação e correlation_id voltam para a sessão."""
+    """Cliente da API ligado à sessão.
+
+    O cliente não guarda cópia dos tokens: lê `sessao_tokens` a cada chamada, grava a renovação
+    lá e renova dentro da trava da sessão, então vários clientes da mesma página fazem um único
+    refresh (o refresh token é de uso único, RNF-SEG-04).
+    """
     return criar_cliente(
-        st.session_state.get(CHAVE_TOKENS),
-        ao_renovar_tokens=_guardar_tokens,
+        _obter_tokens,
+        guardar_tokens=_guardar_tokens,
+        trava=_trava_refresh(),
         ao_registrar_correlacao=_guardar_correlacao,
     )
 
