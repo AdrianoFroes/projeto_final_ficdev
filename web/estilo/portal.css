@@ -60,7 +60,7 @@
   z-index: 999990;
   display: flex;
   align-items: center;
-  padding: 0 1.5rem;
+  padding: 0 29rem 0 1.5rem; /* à direita, a área dos botões fixos: o selo nunca fica sob eles */
   background: var(--sx-menu-fundo);
 }
 .sx-cabecalho img {
@@ -70,6 +70,7 @@
 }
 /* Selo de protótipo (ADR-008): sempre junto da logo, texto escuro sobre o fundo de atenção (WCAG AA). */
 .sx-selo-prototipo {
+  min-width: 0;
   margin-left: 1.25rem;
   padding: 0.25rem 0.625rem;
   border-left: 3px solid var(--sx-atencao);
@@ -80,7 +81,10 @@
   line-height: 1.3;
 }
 /* Sem espaço ao lado da logo: o selo vira uma faixa logo abaixo do cabeçalho, com o texto inteiro. */
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
+  .sx-cabecalho {
+    padding-right: 1.5rem;
+  }
   .sx-selo-prototipo {
     position: fixed;
     top: var(--sx-cabecalho);
@@ -272,7 +276,7 @@
   color: var(--sx-primaria);
 }
 
-/* ---------- Rodapé: único aviso de protótipo (AC-08) ---------- */
+/* ---------- Rodapé: aviso de protótipo do fim da página (AC-08; o do topo é o selo, ADR-008) ---------- */
 .st-key-sx_rodape {
   margin: 2.5rem -1.75rem 0;
   padding: 0.875rem 1.5rem;
@@ -302,7 +306,11 @@
     clip-path: inset(50%);
   }
   [data-testid="stMainBlockContainer"] {
-    padding: calc(var(--sx-cabecalho) + 3rem) 1rem 0 !important; /* + faixa do selo */
+    padding: calc(var(--sx-cabecalho) + 5rem) 1rem 0 !important; /* + faixa do selo (até 3 linhas) */
+  }
+  [data-testid="stSidebar"] {
+    top: calc(var(--sx-cabecalho) + 4rem) !important;
+    height: calc(100vh - var(--sx-cabecalho) - 4rem) !important;
   }
   .st-key-sx_abas {
     margin: -1rem -1rem 0.75rem;
@@ -353,7 +361,12 @@
   background: var(--sx-fundo-secundario);
   border: 1px solid var(--sx-borda-suave);
   border-radius: var(--sx-raio-cartao);
-  overflow: hidden;
+}
+/* Foco do teclado visível no cartão inteiro (WCAG 2.4.7): o anel fica por dentro da borda. */
+[class*="st-key-sx_tile_"] [data-testid="stBaseButton-secondary"]:focus-visible {
+  outline: var(--sx-foco-espessura) solid var(--sx-foco) !important;
+  outline-offset: -5px !important;
+  border-radius: var(--sx-raio-cartao) !important;
 }
 [class*="st-key-sx_tile_"]:hover {
   border-color: var(--sx-primaria);

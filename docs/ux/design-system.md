@@ -64,7 +64,7 @@ Razão de contraste WCAG 2.2 (luminância relativa, calculada em `web/estilo/tok
 | info / fundo_info | selo informativo | 10,24 | 4,5 |
 | neutro / fundo_neutro | selo neutro | 6,69 | 4,5 |
 | texto / fundo_sucesso | texto do st.success | 11,36 | 4,5 |
-| texto / fundo_atencao | texto do st.warning | 11,98 | 4,5 |
+| texto / fundo_atencao | texto do st.warning e selo de protótipo (ADR-008) | 11,98 | 4,5 |
 | texto / fundo_erro | texto do st.error | 11,16 | 4,5 |
 | texto / fundo_info | texto do st.info | 11,57 | 4,5 |
 | borda / fundo | borda de campos e botões | 4,22 | 3 |
@@ -72,6 +72,8 @@ Razão de contraste WCAG 2.2 (luminância relativa, calculada em `web/estilo/tok
 | primaria / fundo | botão primário contra a página | 10,81 | 3 |
 | foco / fundo | anel de foco no corpo | 5,91 | 3 |
 | foco / fundo_secundario | anel de foco na barra lateral | 6,39 | 3 |
+| primaria / fundo_info | cartão de serviço e cabeçalho em hover | 10,24 | 4,5 |
+| foco / fundo_info | anel de foco no cartão em hover | 5,60 | 3 |
 
 ### 2.2 Camada de alto contraste (S20)
 
@@ -161,14 +163,14 @@ cpf = st.text_input(rotulo_campo("CPF", erro=erros.get("CPF"), ajuda="só númer
 ## 8. Marca (manual do Governo de MT, issue #121)
 
 Fonte: *Manual de Marca do Governo de Mato Grosso*, versão de abril/2026, enviado pela Maria Luiza em 13/12/2026 (arquivo PDF; não está versionado no repositório). A logo SEPLAG + Governo de MT veio na mesma data. Vale de propósito a repetição do aviso (topo e fim da página, ADR-008): quem chega por qualquer ponto da página encontra o aviso.
-**Pendente (ADR-008, item 4):** citar aqui a URL oficial do Manual de Marca e a data de acesso; a Maria Luiza vai informar a URL (não inventamos).
+**Pendente (ADR-008, item 4; #134):** citar aqui a URL oficial do Manual de Marca e a data de acesso; a Maria Luiza vai informar a URL (não inventamos).
 
 - **Logo:** `web/estilo/marca/seplag-governo-mt.png` (SEPLAG + Governo de Mato Grosso), na versão negativa, no cabeçalho azul de todas as telas (`componentes/marca.py`; detalhes na §9).
   - Texto alternativo: "SEPLAG — Secretaria de Estado de Planejamento e Gestão — Governo de Mato Grosso".
   - Regras do manual respeitadas: largura acima do mínimo do manual (57 px), proporção mantida (nunca distorcida), negativa derivada da versão monocromática oficial.
   - Embutida em base64: nenhum pedido a servidor externo.
 - **Faixa de protótipo, obrigatória junto da logo:** "Atenção: Protótipo acadêmico — não é canal oficial da SEPLAG-MT."
-  - Topo: **selo** no mesmo cabeçalho da logo, ao lado dela (em telas de até 900 px, faixa logo abaixo do cabeçalho, com o texto inteiro). Fim: aviso no rodapé (AC-08).
+  - Topo: **selo** no mesmo cabeçalho da logo, ao lado dela (em telas de até 1100 px, faixa logo abaixo do cabeçalho, com o texto inteiro). Fim: aviso no rodapé (AC-08).
   - O teste `test_logo_nunca_aparece_sem_o_selo_de_prototipo` falha se a logo for desenhada sem o selo.
   - Texto + borda de atenção (nunca só cor); `role="note"`.
   - Motivo: as telas pedem CPF e senha; o protótipo não pode ser confundido com um serviço oficial.
@@ -186,7 +188,7 @@ Referência visual aprovada pela Maria Luiza: [`prototipo/SEPLAG_Inteligente_Pro
 - **Ordem do menu da equipe:** Equipe SEPLAG e Gestão primeiro; depois **"Meus atendimentos"** (o Atendimento de uso pessoal, que continua para todos os perfis: docs/01 §5) e Conta. O cidadão vê Atendimento e Conta.
 - **Perfis na interface:** 3 visões, como no protótipo e no PDF: **Cidadão**, **Analista** (papéis `atendente` e `revisor`) e **Gestor**. O **Dashboard é só do Gestor** (o Analista não o vê; permissão na API: #132). Curador, auditor e administrador seguem existindo na API (docs/01 §5) e aparecem com o próprio nome só para quem os tem.
 - **Telas em construção:** mesma abertura das telas prontas (título e frase de apoio) e o aviso num painel.
-- **Aviso de protótipo (ADR-008):** selo "Atenção: Protótipo acadêmico — não é canal oficial da SEPLAG-MT." ao lado da logo no cabeçalho (texto escuro sobre `fundo_atencao`, borda `atencao`; faixa abaixo do cabeçalho em telas de até 900 px) e o mesmo texto no **rodapé**, último bloco da área principal (AC-08). No modo MOCK, uma nota antes do rodapé.
+- **Aviso de protótipo (ADR-008):** selo "Atenção: Protótipo acadêmico — não é canal oficial da SEPLAG-MT." ao lado da logo no cabeçalho (texto escuro sobre `fundo_atencao`, borda `atencao`; faixa abaixo do cabeçalho em telas de até 1100 px) e o mesmo texto no **rodapé**, último bloco da área principal (AC-08). No modo MOCK, uma nota antes do rodapé.
 - **Elementos do Streamlit ocultos:** menu "⋮", botão de deploy, faixa decorativa e indicador "running". O botão de reabrir o menu lateral continua disponível.
 - **Foco:** anel branco sobre o azul (`foco_sobre_primaria`), azul `foco` no resto.
 - **Celular (≤ 640 px):** logo menor; os botões do cabeçalho mostram só o ícone (o nome continua para o leitor de tela).

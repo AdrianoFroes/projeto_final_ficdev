@@ -128,7 +128,7 @@ PARES: tuple[ParContraste, ...] = (
     ParContraste("info", "fundo_info", 4.5, "selo informativo"),
     ParContraste("neutro", "fundo_neutro", 4.5, "selo neutro"),
     ParContraste("texto", "fundo_sucesso", 4.5, "texto do st.success"),
-    ParContraste("texto", "fundo_atencao", 4.5, "texto do st.warning"),
+    ParContraste("texto", "fundo_atencao", 4.5, "texto do st.warning e selo de protótipo (ADR-008)"),
     ParContraste("texto", "fundo_erro", 4.5, "texto do st.error"),
     ParContraste("texto", "fundo_info", 4.5, "texto do st.info"),
     ParContraste("borda", "fundo", 3.0, "borda de campos e botões"),
@@ -136,6 +136,8 @@ PARES: tuple[ParContraste, ...] = (
     ParContraste("primaria", "fundo", 3.0, "botão primário contra a página"),
     ParContraste("foco", "fundo", 3.0, "anel de foco no corpo"),
     ParContraste("foco", "fundo_secundario", 3.0, "anel de foco na barra lateral"),
+    ParContraste("primaria", "fundo_info", 4.5, "cartão de serviço e cabeçalho em hover"),
+    ParContraste("foco", "fundo_info", 3.0, "anel de foco no cartão em hover"),
 )
 
 

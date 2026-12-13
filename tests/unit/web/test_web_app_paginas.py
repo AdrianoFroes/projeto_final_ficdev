@@ -125,6 +125,20 @@ def test_menu_da_barra_lateral_bate_com_fluxos(perfil):
     assert any(c.value.startswith("Conectado como ") for c in at.sidebar.caption)
 
 
+def test_nome_no_menu_vai_escapado():
+    """O nome foi digitado no cadastro: não pode virar link nem negrito no menu."""
+    at = AppTest.from_file(INICIO, default_timeout=TEMPO_LIMITE)
+    tokens = ClienteMock.entrar_como("solicitante")
+    usuario = ClienteMock(tokens).auth_eu()
+    usuario["nome_exibicao"] = "**Ana** [x](https://exemplo.invalid)"
+    at.session_state["sessao_tokens"] = tokens
+    at.session_state["sessao_usuario"] = usuario
+    at.run()
+    assert not at.exception
+    legenda = next(c.value for c in at.sidebar.caption if c.value.startswith("Conectado como "))
+    assert "\\*\\*Ana\\*\\*" in legenda and "\\[x\\]" in legenda
+
+
 @pytest.mark.parametrize("perfil", PERFIS)
 def test_pagina_inicial_por_perfil_d4(perfil):
     at = abrir(perfil)

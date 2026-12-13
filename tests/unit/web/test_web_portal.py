@@ -35,6 +35,15 @@ def test_css_tem_grade_cartao_painel_e_destaque():
     assert ".st-key-sx_destaque" in css and "repeat(auto-fill, minmax(10rem, 1fr))" in css
 
 
+def test_foco_do_teclado_aparece_no_cartao_de_servico():
+    """WCAG 2.4.7: o cartão não corta o anel de foco, que fica por dentro da borda."""
+    css = montar_css()
+    inicio = css.index('[class*="st-key-sx_tile_"] {')
+    bloco = css[inicio : css.index("}", inicio)]
+    assert "overflow: hidden" not in bloco
+    assert '[class*="st-key-sx_tile_"] [data-testid="stBaseButton-secondary"]:focus-visible' in css
+
+
 def test_s01_tem_um_cartao_por_servico_e_painel_de_ajuda(_mock):
     at = AppTest.from_file(INICIO, default_timeout=10).run()
     assert not at.exception

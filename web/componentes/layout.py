@@ -36,6 +36,7 @@ from componentes.navegacao import (
     menu,
 )
 from componentes.portal import destaque, painel
+from componentes.texto import escapar_markdown
 
 TEXTO_MOCK = "Modo de teste (MOCK): dados fictícios, sem API de verdade."
 TEXTO_SEM_PERMISSAO = "Você não tem acesso a esta área. Se precisar, fale com o administrador."
@@ -130,7 +131,7 @@ def barra_lateral(paginas: Paginas, usuario: UsuarioSessao, atual: DefinicaoPagi
                     paginas[definicao.arquivo], rotulo, definicao.icone, definicao is atual, "sx_menu_atual"
                 )
         _link(paginas[AJUDA.arquivo], AJUDA.titulo, AJUDA.icone, AJUDA is atual, "sx_menu_atual")
-        st.caption(f"Conectado como {usuario['nome_exibicao']}")
+        st.caption(f"Conectado como {escapar_markdown(usuario['nome_exibicao'])}")
 
 
 def nota_mock() -> str | None:
