@@ -51,6 +51,33 @@ def html_faixa_prototipo() -> str:
     )
 
 
+def html_barra_gov() -> str:
+    """Faixa institucional do topo: órgão à esquerda e selo de protótipo à direita (um só aviso)."""
+    return (
+        '<div class="sx-barra-gov" role="note">'
+        '<div class="sx-barra-gov__orgao">Governo de Mato Grosso <span>· Secretaria de Estado de '
+        "Planejamento e Gestão</span></div>"
+        f"{html_faixa_prototipo()}"
+        "</div>"
+    )
+
+
+def html_rodape() -> str:
+    """Rodapé institucional: o que é o protótipo, dados fictícios e acessibilidade (sem links inventados)."""
+    return (
+        '<footer class="sx-rodape">'
+        "<div><strong>Assistente Inteligente SEPLAG-MT</strong>"
+        "<p>Protótipo acadêmico do curso FIC Dev IA. Não substitui os canais oficiais.</p></div>"
+        "<div><strong>Informação com fonte</strong>"
+        "<p>Toda resposta cita o documento de origem. Sem fonte, o assistente avisa.</p></div>"
+        "<div><strong>Acessibilidade</strong>"
+        "<p>Ajuste o tamanho do texto e o contraste no menu lateral.</p></div>"
+        "<div><strong>Privacidade</strong>"
+        "<p>Use só dados fictícios neste protótipo.</p></div>"
+        "</footer>"
+    )
+
+
 def logo_com_aviso() -> None:
     """Logo seguida da faixa de protótipo. Use no topo da barra lateral; nunca mostre só a logo."""
     st.html(html_logo())
@@ -58,5 +85,10 @@ def logo_com_aviso() -> None:
 
 
 def faixa_prototipo() -> None:
-    """Faixa de protótipo no topo da área principal, visível em todas as telas."""
-    st.html(html_faixa_prototipo())
+    """Faixa institucional com o selo de protótipo, no topo da área principal de todas as telas."""
+    st.html(html_barra_gov())
+
+
+def rodape() -> None:
+    """Rodapé institucional, no fim da área principal de todas as telas."""
+    st.html(html_rodape())

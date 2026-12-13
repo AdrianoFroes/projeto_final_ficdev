@@ -19,6 +19,8 @@ NORMAL: dict[str, str] = {
     "fundo_secundario": "#F1F4F8",
     "primaria": "#232C77",  # azul institucional do manual de marca (C100 M90 Y0 K20, Pantone 2758C)
     "texto_sobre_primaria": "#FFFFFF",
+    "primaria_escura": "#161C54",  # faixa institucional e rodapé (proposta visual, #121)
+    "borda_suave": "#D5DAE3",  # contorno decorativo de cartões (não é borda de controle)
     "link": "#232C77",
     "borda": "#6B7785",
     "foco": "#0B57D0",
@@ -42,6 +44,8 @@ ALTO_CONTRASTE: dict[str, str] = {
     "fundo_secundario": "#F2F2F2",
     "primaria": "#141A5C",
     "texto_sobre_primaria": "#FFFFFF",
+    "primaria_escura": "#0B0F3A",
+    "borda_suave": "#000000",
     "link": "#141A5C",
     "borda": "#000000",
     "foco": "#0000CC",
@@ -100,6 +104,7 @@ PARES: tuple[ParContraste, ...] = (
     ParContraste("texto_suave", "fundo", 4.5, "st.caption, ajudas e textos de apoio"),
     ParContraste("texto_suave", "fundo_secundario", 4.5, "st.caption na barra lateral"),
     ParContraste("texto_sobre_primaria", "primaria", 4.5, "texto branco no botão primário"),
+    ParContraste("texto_sobre_primaria", "primaria_escura", 4.5, "texto na faixa institucional e no rodapé"),
     ParContraste("link", "fundo", 4.5, "links no corpo"),
     ParContraste("link", "fundo_secundario", 4.5, "links na barra lateral"),
     ParContraste("sucesso", "fundo", 4.5, "texto de sucesso e SLA no prazo"),

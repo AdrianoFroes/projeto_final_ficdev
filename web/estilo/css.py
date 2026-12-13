@@ -53,7 +53,7 @@ def montar_css(preferencias: PreferenciasAcessibilidade | None = None) -> str:
     contraste; `None` (padrão) liga só quando o sistema pede (`prefers-contrast: more`).
     """
     prefs = preferencias or PreferenciasAcessibilidade()
-    partes = [f":root{{{variaveis_css(NORMAL)}{_variaveis_fixas()}}}", _ler("estilo.css")]
+    partes = [f":root{{{variaveis_css(NORMAL)}{_variaveis_fixas()}}}", _ler("estilo.css"), _ler("portal.css")]
     escala = ESCALA_TEXTO[prefs.tamanho_texto]
     if escala != 100:
         partes.append(f"html{{font-size:{escala}%;}}")

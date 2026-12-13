@@ -20,7 +20,7 @@ import streamlit as st
 from componentes import sessao
 from componentes.acessibilidade import sincronizar_preferencias
 from componentes.layout import barra_lateral, mostrar_bloqueio, mostrar_mensagem_topo
-from componentes.marca import faixa_prototipo
+from componentes.marca import faixa_prototipo, rodape
 from componentes.navegacao import ENTRAR, PAGINAS, acesso, pagina_inicial
 from componentes.visual import aplicar_estilo, aviso_prototipo
 
@@ -61,4 +61,5 @@ if situacao == "permitido":
 else:
     mostrar_bloqueio(situacao, definicao_atual, paginas, inicial.arquivo)
 
+rodape()
 aviso_prototipo()
