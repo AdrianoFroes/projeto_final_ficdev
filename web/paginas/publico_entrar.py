@@ -31,6 +31,7 @@ from componentes.entrada import (
     resumo,
 )
 from componentes.formulario import rotulo_campo
+from componentes.portal import tela_dividida
 from componentes.senha import TAMANHO_MAXIMO, avaliar_senha
 from componentes.termos import (
     NOMES,
@@ -454,15 +455,16 @@ def _atalho_mock() -> None:
 
 # ------------------------------------------------------------------ roteamento das etapas (D3)
 sessao.aplicar_limpeza()
-if sessao.usuario() is not None and sessao.aceites_pendentes():
-    _etapa_aceite()
-else:
-    etapa = st.session_state.get(ETAPA, "login")
-    if etapa in ("codigo", "recuperar_codigo") and not st.session_state.get(DESAFIO):
-        etapa = "login"  # sem desafio na sessão: volta para S04 (fluxos §8)
-    {
-        "login": _etapa_login,
-        "codigo": _etapa_codigo,
-        "recuperar": _etapa_recuperar,
-        "recuperar_codigo": _etapa_recuperar_codigo,
-    }[etapa]()
+with tela_dividida(voltar=sessao.usuario() is None):  # visual do protótipo aprovado (#124)
+    if sessao.usuario() is not None and sessao.aceites_pendentes():
+        _etapa_aceite()
+    else:
+        etapa = st.session_state.get(ETAPA, "login")
+        if etapa in ("codigo", "recuperar_codigo") and not st.session_state.get(DESAFIO):
+            etapa = "login"  # sem desafio na sessão: volta para S04 (fluxos §8)
+        {
+            "login": _etapa_login,
+            "codigo": _etapa_codigo,
+            "recuperar": _etapa_recuperar,
+            "recuperar_codigo": _etapa_recuperar_codigo,
+        }[etapa]()

@@ -31,6 +31,7 @@ from componentes.entrada import (
     resumo,
 )
 from componentes.formulario import rotulo_campo
+from componentes.portal import tela_dividida
 from componentes.senha import TAMANHO_MAXIMO, avaliar_senha
 from componentes.termos import (
     TermosIncompletos,
@@ -258,7 +259,8 @@ def _etapa_concluida() -> None:
 
 
 sessao.aplicar_limpeza()
-etapa = st.session_state.get(ETAPA, "dados")
-if etapa == "codigo" and not st.session_state.get(DESAFIO):
-    etapa = "dados"  # sem desafio na sessão: volta para S02 (fluxos §8)
-{"dados": _etapa_dados, "codigo": _etapa_codigo, "concluido": _etapa_concluida}[etapa]()
+with tela_dividida():  # visual do protótipo aprovado (#124)
+    etapa = st.session_state.get(ETAPA, "dados")
+    if etapa == "codigo" and not st.session_state.get(DESAFIO):
+        etapa = "dados"  # sem desafio na sessão: volta para S02 (fluxos §8)
+    {"dados": _etapa_dados, "codigo": _etapa_codigo, "concluido": _etapa_concluida}[etapa]()

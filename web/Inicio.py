@@ -61,7 +61,9 @@ if aceite_pendente and definicao_atual is not ENTRAR:
 
 cabecalho(topo, paginas, usuario, prefs)
 if usuario is None:
-    abas_portal(paginas, definicao_atual)
+    # Telas de entrada (Entrar, Criar conta, Convite) não têm abas: o protótipo usa "Voltar ao portal".
+    if not definicao_atual.so_anonimo or definicao_atual.url_path == "boas-vindas":
+        abas_portal(paginas, definicao_atual)
 else:
     barra_lateral(paginas, usuario, definicao_atual)
 mostrar_mensagem_topo()

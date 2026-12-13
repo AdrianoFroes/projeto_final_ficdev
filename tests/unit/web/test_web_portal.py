@@ -44,3 +44,30 @@ def test_s01_tem_um_cartao_por_servico_e_painel_de_ajuda(_mock):
     assert at.button(key="bv_assistente").label == "Acessar assistente virtual"
     at.button(key="bv_assistente").click().run()
     assert [t.value for t in at.title] == ["Entrar"]
+
+
+def test_entrar_e_criar_conta_usam_a_tela_dividida_sem_abas(_mock):
+    at = AppTest.from_file(INICIO, default_timeout=10).run()
+    for pagina, titulo in (
+        ("paginas/publico_entrar.py", "Entrar"),
+        ("paginas/publico_cadastro.py", "Criar conta"),
+    ):
+        at.switch_page(pagina).run()
+        assert not at.exception
+        assert [t.value for t in at.title] == [titulo]
+        rotulos = [p.label for p in at.main.page_link]
+        assert "Voltar ao portal" in rotulos
+        assert "Início" not in rotulos  # sem abas nas telas de entrada (protótipo)
+        assert any("Plataforma de Atendimento Inteligente" in h.proto.body for h in at.main.get("html"))
+
+
+def test_aceite_pendente_nao_mostra_voltar_ao_portal(_mock):
+    at = AppTest.from_file(INICIO, default_timeout=10)
+    tokens = ClienteMock.entrar_como("solicitante")
+    usuario = ClienteMock(tokens).auth_eu()
+    usuario["aceites_pendentes"] = [{"tipo": "termo_uso", "versao_vigente": "1.1"}]
+    at.session_state["sessao_tokens"] = tokens
+    at.session_state["sessao_usuario"] = usuario
+    at.run()
+    assert [t.value for t in at.title] == ["Termos atualizados"]
+    assert "Voltar ao portal" not in [p.label for p in at.main.page_link]
