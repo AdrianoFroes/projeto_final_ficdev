@@ -284,34 +284,6 @@
   margin: 0;
   color: var(--sx-texto-suave);
 }
-.st-key-sx_acoes_destaque {
-  gap: 0.75rem;
-  margin-top: 1.25rem;
-}
-.st-key-sx_acoes_destaque [data-testid="stPageLink"] a {
-  padding: 0.5rem 1rem;
-  border-radius: var(--sx-raio);
-  border: 1px solid var(--sx-borda-suave);
-  background: var(--sx-fundo-secundario);
-}
-.stApp .st-key-sx_acoes_destaque [data-testid="stPageLink"] a :is(p, span) {
-  color: var(--sx-primaria) !important;
-  font-weight: 600;
-}
-.st-key-sx_cta_primaria [data-testid="stPageLink"] a {
-  background: var(--sx-primaria) !important;
-  border-color: var(--sx-primaria) !important;
-}
-.stApp .st-key-sx_cta_primaria [data-testid="stPageLink"] a :is(p, span) {
-  color: var(--sx-texto-sobre-primaria) !important;
-}
-.st-key-sx_cta_secundaria [data-testid="stPageLink"] a:hover {
-  background: var(--sx-fundo-info);
-}
-.st-key-sx_cta_primaria [data-testid="stPageLink"] a:hover {
-  background: var(--sx-primaria-escura) !important;
-}
-
 /* ---------- Grade de cartões (protótipo: .services) ---------- */
 [class*="st-key-sx_grade_"] {
   display: grid !important;
@@ -396,13 +368,11 @@
 
 /* ---------- Blocos horizontais: itens no tamanho do conteúdo, alinhados à esquerda ---------- */
 .st-key-sx_abas,
-.st-key-sx_acoes_destaque,
 .st-key-sx_cabecalho_acoes {
   justify-content: flex-start !important;
   flex-wrap: wrap;
 }
 .st-key-sx_abas > *,
-.st-key-sx_acoes_destaque > *,
 .st-key-sx_cabecalho_acoes > * {
   flex: 0 0 auto !important;
   width: auto !important;

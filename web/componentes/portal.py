@@ -31,13 +31,8 @@ def icone_servico(codigo: str) -> str:
 
 
 def destaque() -> DeltaGenerator:
-    """Abertura da página: título azul, frase de apoio e ações (protótipo: `.hero`)."""
+    """Abertura da página: título azul e frase de apoio (protótipo: `.hero`)."""
     return st.container(key="sx_destaque")
-
-
-def acoes_destaque() -> DeltaGenerator:
-    """Linha de ações do destaque (botão principal e botão claro)."""
-    return st.container(key="sx_acoes_destaque", horizontal=True)
 
 
 def grade(nome: str) -> DeltaGenerator:

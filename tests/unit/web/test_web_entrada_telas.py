@@ -124,7 +124,7 @@ def test_s01_textos_fixos_perguntas_pendentes_e_privacidade():
     assert [e.label for e in at.main.expander] == ["Ler o termo de uso", "Ler a política de privacidade"]
     assert not at.main.get("link_button")
     moldura = {ROTULO_ACESSAR, *(rotulo for rotulo, _ in ABAS_PORTAL)}  # cabeçalho e abas (#124)
-    assert [p.label for p in at.main.page_link if p.label not in moldura] == ["Criar conta", "Entrar"]
+    assert [p.label for p in at.main.page_link if p.label not in moldura] == []  # entrar só no cabeçalho
 
 
 def test_s01_perguntar_guarda_o_servico_e_leva_para_entrar():

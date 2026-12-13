@@ -5,7 +5,8 @@ com `descricao` quando vier), perguntas de exemplo (`Servico.perguntas_exemplo`,
 lista vazia → aviso de pendente, dados do Squad Dados na #105), privacidade e leitura dos termos
 (`GET /v1/termos/vigentes`). O aviso de protótipo é o último bloco (desenhado pelo `Inicio.py`).
 
-Visual do protótipo aprovado (#124): destaque, grade de cartões com ícone, painel "Precisa de ajuda?"
+Visual do protótipo aprovado (#124): destaque (sem botões: "Acessar minha conta" fica no cabeçalho e
+a tela de entrar leva a "Criar conta"), grade de cartões com ícone, painel "Precisa de ajuda?"
 e as seções obrigatórias (RF29) em painéis brancos (`componentes/portal.py`).
 
 Dado da API (tag) vai escapado no rótulo do botão do cartão.
@@ -15,7 +16,7 @@ import streamlit as st
 from cliente_api import ErroApi, Servico
 from componentes import sessao
 from componentes.layout import mostrar_erro
-from componentes.portal import acoes_destaque, cartao, destaque, grade, icone_servico, painel
+from componentes.portal import cartao, destaque, grade, icone_servico, painel
 from componentes.sessao import AcaoIntencao
 from componentes.termos import links_documentos, vigentes_ou_nada
 from componentes.texto import escapar_markdown
@@ -82,11 +83,6 @@ with destaque():
         "Um assistente virtual que responde com base em documentos oficiais e mostra de onde tirou "
         "cada informação."
     )
-    with acoes_destaque():
-        with st.container(key="sx_cta_primaria"):
-            st.page_link("paginas/publico_cadastro.py", label="Criar conta", icon=":material/person_add:")
-        with st.container(key="sx_cta_secundaria"):
-            st.page_link("paginas/publico_entrar.py", label="Entrar", icon=":material/login:")
 
 st.header("Serviços", divider=False)
 servicos: list[Servico] = []
