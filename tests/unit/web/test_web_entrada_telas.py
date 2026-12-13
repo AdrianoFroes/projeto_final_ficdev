@@ -101,7 +101,8 @@ def test_s01_cartoes_sem_geral_e_sem_markdown_com_dado_da_api():
     textos = [t.value for t in at.main.text]
     assert all(tag in textos for tag in tags)
     assert "Geral" not in textos
-    assert all(s["tipo_atendimento"] in textos for s in servicos if s["codigo"] != "GERAL")
+    # Tipo de atendimento fora do cartão (texto técnico; tela mais limpa, #124)
+    assert not any(s["tipo_atendimento"] in textos for s in servicos if s["codigo"] != "GERAL")
     markdown = " ".join(m.value for m in at.main.markdown)
     assert not any(tag in markdown for tag in tags)
     rotulos = [b.label for b in at.main.button]

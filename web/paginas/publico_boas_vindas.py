@@ -8,7 +8,7 @@ lista vazia → aviso de pendente, dados do Squad Dados na #105), privacidade e 
 Visual do protótipo aprovado (#124): destaque, grade de cartões com ícone, painel "Precisa de ajuda?"
 e as seções obrigatórias (RF29) em painéis brancos (`componentes/portal.py`).
 
-Dado da API (tag, descrição, tipo de atendimento) vai para `st.text`; em rótulo de botão, escapado.
+Dado da API (tag, descrição) vai para `st.text`; em rótulo de botão, escapado.
 """
 
 import streamlit as st
@@ -47,7 +47,10 @@ def _ir_para_entrar(acao: AcaoIntencao, servico: Servico, pergunta: str | None =
 
 
 def _cartao(servico: Servico) -> None:
-    """Cartão do protótipo: ícone, nome, descrição, tipo de atendimento e as duas ações (item 7, #124)."""
+    """Cartão do protótipo: ícone, nome, descrição curta e as duas ações (item 7, #124).
+
+    O tipo de atendimento não aparece: é texto técnico (ex.: "RAG") e deixava o cartão carregado.
+    """
     codigo = servico["codigo"]
     tag = servico["tag"]
     with cartao(codigo):
@@ -57,8 +60,6 @@ def _cartao(servico: Servico) -> None:
         if servico.get("descricao"):
             with st.container(key=f"sx_desc_{codigo}"):
                 st.text(servico["descricao"])
-        with st.container(key=f"sx_tipo_{codigo}"):
-            st.text(servico["tipo_atendimento"])
         rotulo = escapar_markdown(tag)
         with st.container(key=f"sx_acoes_{codigo}"):
             if st.button(f"Perguntar sobre {rotulo}", key=f"bv_perguntar_{codigo}", type="tertiary"):
