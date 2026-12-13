@@ -35,6 +35,7 @@ from componentes.navegacao import (
     DefinicaoPagina,
     menu,
 )
+from componentes.portal import destaque, painel
 
 TEXTO_MOCK = "Modo de teste (MOCK): dados fictícios, sem API de verdade."
 TEXTO_SEM_PERMISSAO = "Você não tem acesso a esta área. Se precisar, fale com o administrador."
@@ -160,9 +161,11 @@ def mostrar_bloqueio(situacao: Acesso, definicao: DefinicaoPagina, paginas: Pagi
 
 def pagina_em_construcao(titulo: str, descricao: str, issue: int) -> None:
     """Placeholder do esqueleto: título único, frase do que se faz aqui e a issue que constrói a tela."""
-    st.title(titulo)
-    st.caption(descricao)
-    st.info(f"Em construção — issue #{issue}.", icon=":material/construction:")
+    with destaque():  # mesma abertura das telas prontas (protótipo, #124)
+        st.title(titulo)
+        st.write(descricao)
+    with painel("construcao"):
+        st.info(f"Em construção — issue #{issue}.", icon=":material/construction:")
 
 
 def mostrar_erro(causa: str, erro: ErroApi, chave: str) -> bool:

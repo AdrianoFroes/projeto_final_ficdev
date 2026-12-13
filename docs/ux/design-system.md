@@ -180,6 +180,9 @@ Referência visual aprovada pela Maria Luiza: [`prototipo/SEPLAG_Inteligente_Pro
 - **Cabeçalho azul fixo** (`menu_fundo`, altura `ALTURA_CABECALHO`): logo **negativa** à esquerda (`web/estilo/marca/seplag-governo-mt-negativa.png`, derivada por inversão da versão monocromática oficial enviada pela Maria Luiza em 13/12/2026; 44 px de altura, cerca de 160 px de largura). À direita: **Acessibilidade** (painel S20, em todas as telas) e **Acessar minha conta** (sem login) ou **Sair da conta** (com login).
 - **Sem login:** abas **Início** e **Ajuda** (aba atual sublinhada em azul, 3 px), sem menu lateral.
 - **Com login:** menu lateral azul com o nome do produto, o perfil, as seções por permissão (D1/D5), **Notificações (N)** (o número de não lidas; não há mais sino separado), Ajuda e, no fim, "Conectado como…". Página atual com fundo claro translúcido e negrito.
+- **Nomes do menu (protótipo):** "Assistente virtual", "Fila de atendimento", "Dashboard", "Relatórios gerenciais".
+- **Ordem do menu da equipe:** Equipe SEPLAG e Gestão primeiro; depois **"Meus atendimentos"** (o Atendimento de uso pessoal, que continua para todos os perfis: docs/01 §5) e Conta. O cidadão vê Atendimento e Conta.
+- **Telas em construção:** mesma abertura das telas prontas (título e frase de apoio) e o aviso num painel.
 - **Rodapé:** o **único** aviso de protótipo: "Protótipo acadêmico • Dados fictícios • Não é um canal oficial da SEPLAG-MT.", último bloco da área principal (AC-08). No modo MOCK, uma nota antes dele.
 - **Elementos do Streamlit ocultos:** menu "⋮", botão de deploy, faixa decorativa e indicador "running". O botão de reabrir o menu lateral continua disponível.
 - **Foco:** anel branco sobre o azul (`foco_sobre_primaria`), azul `foco` no resto.

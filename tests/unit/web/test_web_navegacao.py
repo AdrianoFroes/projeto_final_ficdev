@@ -10,7 +10,7 @@ from cliente_api import PERFIS
 from componentes.navegacao import (
     PAGINAS,
     POR_URL,
-    SECOES,
+    ROTULO_ATENDIMENTO_EQUIPE,
     acesso,
     menu,
     pagina_inicial,
@@ -26,7 +26,13 @@ def test_menu_por_permissoes_bate_com_fluxos(perfil):
         secao: [p.titulo for p in paginas] for secao, paginas in menu(permissoes_do_mock(perfil)).items()
     }
     assert obtido == menu_esperado(perfil)
-    assert list(obtido) == [s for s in SECOES if s in obtido]  # ordem D5 das seções
+    assert list(obtido) == list(menu_esperado(perfil))  # ordem das seções (D5; equipe primeiro, #124)
+
+
+def test_menu_da_equipe_poe_o_trabalho_primeiro_e_renomeia_o_atendimento():
+    secoes = list(menu(permissoes_do_mock("gestor")))
+    assert secoes == ["Equipe SEPLAG", ROTULO_ATENDIMENTO_EQUIPE, "Conta"]
+    assert list(menu(permissoes_do_mock("solicitante"))) == ["Atendimento", "Conta"]
 
 
 def test_menu_antes_do_login_e_so_o_publico():

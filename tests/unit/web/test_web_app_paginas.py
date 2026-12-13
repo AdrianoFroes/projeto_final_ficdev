@@ -176,7 +176,7 @@ def test_entrada_automatica_mock_abre_o_perfil_uma_vez(monkeypatch):
     at = AppTest.from_file(INICIO, default_timeout=TEMPO_LIMITE).run()
     assert not at.exception
     assert at.session_state["sessao_usuario"]["papeis"] == ["auditor"]
-    assert [t.value for t in at.title] == ["Fila de solicitações"]
+    assert [t.value for t in at.title] == ["Fila de atendimento"]
     at.button(key="botao_sair").click().run()
     at.run()  # depois de sair, não entra de novo sozinho
     assert "sessao_usuario" not in at.session_state

@@ -6,7 +6,7 @@ Placeholder do esqueleto (#20); a tela é da issue #71.
 from componentes.layout import pagina_em_construcao
 
 pagina_em_construcao(
-    "Relatório gerencial",
+    "Relatórios gerenciais",
     "Gere, revise e exporte o relatório gerencial a partir dos indicadores.",
     issue=71,
 )
