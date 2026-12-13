@@ -32,7 +32,7 @@ def test_css_tem_grade_cartao_painel_e_destaque():
         '[class*="st-key-sx_painel_"]',
     ):
         assert seletor in css
-    assert ".st-key-sx_destaque" in css and "repeat(auto-fill, minmax(14rem, 1fr))" in css
+    assert ".st-key-sx_destaque" in css and "repeat(auto-fill, minmax(10rem, 1fr))" in css
 
 
 def test_s01_tem_um_cartao_por_servico_e_painel_de_ajuda(_mock):

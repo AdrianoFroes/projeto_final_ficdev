@@ -106,10 +106,8 @@ def test_s01_cartoes_sem_geral_e_sem_markdown_com_dado_da_api():
     assert not any(s["tipo_atendimento"] in textos for s in servicos)
     markdown = " ".join(m.value for m in at.main.markdown)
     assert not any(tag in markdown for tag in tags)
-    formais = [s for s in servicos if s["aceita_solicitacao_formal"] and s["codigo"] != "GERAL"]
-    pedidos = [b for b in at.main.button if b.key and b.key.startswith("bv_pedido_")]
-    assert [b.label for b in pedidos] == ["Pedido formal"] * len(formais)
-    assert [b.help for b in pedidos] == [f"Fazer pedido formal: {s['tag']}" for s in formais]
+    # Pedido formal só depois do login, em Nova solicitação (decisão da Maria Luiza, #124).
+    assert not [b for b in at.main.button if b.key and b.key.startswith("bv_pedido_")]
 
 
 def test_s01_textos_fixos_perguntas_pendentes_e_privacidade():
@@ -117,8 +115,8 @@ def test_s01_textos_fixos_perguntas_pendentes_e_privacidade():
     markdown = " ".join(m.value for m in at.main.markdown)
     assert "Responde dúvidas com citação da fonte" in markdown
     assert "Não substitui os canais oficiais" in markdown
-    assert [h.value for h in at.main.header] == ["Serviços", "Perguntas de exemplo", "Sua privacidade"]
-    assert any("perguntas de exemplo vão aparecer aqui" in i.value for i in at.main.info)
+    # Perguntas de exemplo ficam no Assistente (S08, #66), como no protótipo (#124).
+    assert [h.value for h in at.main.header] == ["Serviços", "Sua privacidade"]
     assert any("use só dados fictícios" in m.value for m in at.main.markdown)
     # termos de `GET /v1/termos/vigentes` (MOCK: texto fictício em expansor, sem link inventado)
     assert [e.label for e in at.main.expander] == ["Ler o termo de uso", "Ler a política de privacidade"]
@@ -197,26 +195,6 @@ def test_s01_descricao_do_servico_vai_escapada_na_dica_do_cartao(monkeypatch):
     at = abrir()
     dicas = [b.help for b in at.main.button if b.key and b.key.startswith("bv_perguntar_")]
     assert any(d.endswith(". Tire \\*\\*dúvidas\\*\\* sobre licenças\\.") for d in dicas)
-
-
-def test_s01_perguntas_de_exemplo_escapadas_guardam_a_intencao(monkeypatch):
-    perguntas = ["![img](http://x/a.png) quais documentos?", "<script>alert(1)</script> prazo?", "$x$ e $y$?"]
-    servicos_com(monkeypatch, perguntas_exemplo=perguntas)
-    at = abrir()
-    assert not any("perguntas de exemplo vão aparecer aqui" in i.value for i in at.main.info)
-    rotulos = [at.button(key=f"bv_exemplo_SEP05_{i}").label for i in range(3)]
-    assert rotulos == [
-        r"\!\[img\]\(http\://x/a\.png\) quais documentos?",
-        r"\<script\>alert\(1\)\</script\> prazo?",
-        r"\$x\$ e \$y\$?",
-    ]
-    at.button(key="bv_exemplo_SEP05_1").click().run()
-    assert titulo(at) == "Entrar"
-    assert at.session_state["intencao_pos_login"] == {
-        "acao": "perguntar",
-        "servico": "SEP05",
-        "pergunta": perguntas[1],
-    }
 
 
 # ------------------------------------------------------------------ S02 Criar conta

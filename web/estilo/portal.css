@@ -287,7 +287,7 @@
 /* ---------- Grade de cartões (protótipo: .services) ---------- */
 [class*="st-key-sx_grade_"] {
   display: grid !important;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
   gap: 0.75rem;
 }
 [class*="st-key-sx_grade_"] > div {
@@ -310,9 +310,9 @@
   background: var(--sx-fundo-info);
 }
 [class*="st-key-sx_tile_"] [data-testid="stBaseButton-secondary"] {
-  min-height: 6.625rem;
+  min-height: 5.5rem;
   height: 100%;
-  padding: 1rem !important;
+  padding: 0.875rem 1rem !important;
   border: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
@@ -322,10 +322,10 @@
 [class*="st-key-sx_tile_"] [data-testid="stBaseButton-secondary"] > div {
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 .stApp [class*="st-key-sx_tile_"] [data-testid="stBaseButton-secondary"] [data-testid="stIconMaterial"] {
-  font-size: 1.5rem;
+  font-size: 1.375rem;
   color: var(--sx-primaria) !important;
 }
 .stApp [class*="st-key-sx_tile_"] [data-testid="stBaseButton-secondary"] :is(p, span):not([data-testid="stIconMaterial"]) {
@@ -333,17 +333,6 @@
   font-weight: 600;
   font-size: var(--sx-tipo-corpo);
   text-align: left;
-}
-/* "Pedido formal": link pequeno no pé do cartão. */
-[class*="st-key-sx_tile_"] [data-testid="stBaseButton-tertiary"] {
-  min-height: 1.5rem; /* 24 px: mínimo da WCAG 2.5.8 */
-  padding: 0 1rem 0.75rem !important;
-  justify-content: flex-start;
-}
-.stApp [class*="st-key-sx_tile_"] [data-testid="stBaseButton-tertiary"] :is(p, span) {
-  color: var(--sx-texto-suave) !important;
-  text-decoration: underline;
-  font-size: var(--sx-tipo-pequeno);
 }
 
 /* ---------- Painel (protótipo: .panel) ---------- */
