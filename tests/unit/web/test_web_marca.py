@@ -68,3 +68,24 @@ def test_app_mostra_logo_com_faixa_na_barra_e_faixa_no_topo(_mock):
     assert 'class="sx-marca"' in barra[0]
     assert "sx-faixa-prototipo" in barra[1]  # a logo nunca aparece sem o aviso logo abaixo
     assert any("sx-faixa-prototipo" in h for h in _htmls(at.main))
+
+
+def test_logo_fica_sobre_branco_no_alto_contraste():
+    css = montar_css(PreferenciasAcessibilidade(alto_contraste=True))
+    camada = css[css.rindex(".sx-marca") :]
+    assert "background: #ffffff !important" in camada
+
+
+def test_s07_aceite_pendente_mantem_logo_e_faixa(_mock):
+    from cliente_api import ClienteMock
+
+    at = AppTest.from_file(INICIO, default_timeout=10)
+    tokens = ClienteMock.entrar_como("solicitante")
+    usuario = ClienteMock(tokens).auth_eu()
+    usuario["aceites_pendentes"] = [{"tipo": "termo_uso", "versao_vigente": "1.1"}]
+    at.session_state["sessao_tokens"] = tokens
+    at.session_state["sessao_usuario"] = usuario
+    at.run()
+    assert not at.exception
+    barra = _htmls(at.sidebar)
+    assert 'class="sx-marca"' in barra[0] and "sx-faixa-prototipo" in barra[1]

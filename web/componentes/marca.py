@@ -43,7 +43,7 @@ def html_logo() -> str:
 
 
 def html_faixa_prototipo() -> str:
-    """HTML da faixa de protótipo: texto + ícone, nunca só cor (WCAG 1.4.1)."""
+    """HTML da faixa de protótipo: rótulo "Atenção:" + borda, nunca só cor (WCAG 1.4.1)."""
     return (
         '<div class="sx-faixa-prototipo" role="note">'
         f"<strong>Atenção:</strong> {html.escape(TEXTO_AVISO_PROTOTIPO)}"

@@ -92,7 +92,7 @@ section.main {
 .sx-marca img {
   display: block;
   max-width: 100%;
-  min-width: 57px;
+  min-width: 57px; /* = LARGURA_MINIMA_MANUAL_PX em componentes/marca.py (mínimo do manual) */
   height: auto;
 }
 

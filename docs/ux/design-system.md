@@ -152,6 +152,8 @@ cpf = st.text_input(rotulo_campo("CPF", erro=erros.get("CPF"), ajuda="só númer
 
 ## 8. Marca (manual do Governo de MT, issue #121)
 
+Fonte: *Manual de Marca do Governo de Mato Grosso*, versão de abril/2026, enviado pela Maria Luiza em 13/12/2026 (arquivo PDF; não está versionado no repositório). A logo SEPLAG + Governo de MT veio na mesma data. Vale de propósito a repetição do aviso (barra lateral, topo e fim da página): quem chega por qualquer ponto da página encontra o aviso.
+
 - **Logo:** `web/estilo/marca/seplag-governo-mt.png` (SEPLAG + Governo de Mato Grosso), no topo da barra lateral de todas as telas (`componentes/marca.py`).
   - Texto alternativo: "SEPLAG — Secretaria de Estado de Planejamento e Gestão — Governo de Mato Grosso".
   - Regras do manual respeitadas: largura de 220 px (o mínimo do manual é 57 px), altura automática (nunca distorcida), sem recolorir, sobre fundo branco com área de proteção (também no alto contraste).
