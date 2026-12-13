@@ -53,7 +53,7 @@ def test_resumo_texto_serie_que_sobe():
 
 def test_resumo_texto_cai_com_percentual_e_dicionario():
     texto = resumo_texto({"A": 80.0, "B": 60.0}, unidade="%")
-    assert "caiu de 80% para 60% (25%)" in texto
+    assert "caiu de 80% para 60% (20 pontos percentuais)" in texto
     assert "Maior valor: 80% em A." in texto
 
 
@@ -73,3 +73,18 @@ def test_resumo_texto_sem_dados_e_pontos_ausentes():
 
 def test_resumo_texto_primeiro_valor_zero_nao_divide():
     assert resumo_texto([("a", 0), ("b", 4)]).endswith("o valor subiu de 0 para 4.")
+
+
+def test_resumo_texto_trata_nan_do_pandas_como_sem_dado():
+    texto = resumo_texto([("jan", float("nan")), ("fev", 2), ("mar", 4)])
+    assert "1 ponto sem dado." in texto
+    assert "2 pontos, de fev a mar." in texto
+
+
+def test_resumo_texto_em_percentual_usa_pontos_percentuais():
+    texto = resumo_texto([("jan", 80), ("fev", 60)], unidade="%")
+    assert "caiu de 80% para 60% (20 pontos percentuais)" in texto
+
+
+def test_formatar_numero_nao_mostra_zero_negativo():
+    assert formatar_numero(-0.004) == "0"

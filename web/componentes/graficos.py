@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 
 Serie = Mapping[str, float | None] | Sequence[tuple[str, float | None]]
@@ -9,6 +10,8 @@ Serie = Mapping[str, float | None] | Sequence[tuple[str, float | None]]
 
 def formatar_numero(valor: float) -> str:
     """Número no padrão brasileiro: milhar com ponto e decimal com vírgula (até 2 casas)."""
+    if abs(valor) < 0.005:
+        return "0"
     if abs(valor - round(valor)) < 1e-9:
         return f"{round(valor):,}".replace(",", ".")
     texto = f"{valor:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
@@ -22,16 +25,21 @@ def _com_unidade(valor: float, unidade: str) -> str:
     return f"{numero}{unidade}" if unidade.startswith("%") else f"{numero} {unidade}"
 
 
+def _sem_dado(valor: float | None) -> bool:
+    return valor is None or (isinstance(valor, float) and math.isnan(valor))
+
+
 def resumo_texto(serie: Serie, titulo: str = "", unidade: str = "") -> str:
     """Resume uma série em frases curtas para quem não enxerga o gráfico.
 
     Entrada: pontos `(rótulo, valor)` na ordem do eixo (ou dicionário), `titulo` opcional e
-    `unidade` opcional ("%", "solicitações"). Valor `None` conta como "sem dado".
+    `unidade` opcional ("%", "solicitações"). Valor `None` ou `NaN` (vindo do pandas) conta como
+    "sem dado". Com unidade "%", a variação sai em pontos percentuais, não em variação relativa.
     Saída: texto com a quantidade de pontos, maior e menor valor (primeira ocorrência em empate) e
     a variação do primeiro ao último ponto. Sem dados: "Não há dados para mostrar."
     """
     pontos = list(serie.items()) if isinstance(serie, Mapping) else list(serie)
-    validos = [(rotulo, valor) for rotulo, valor in pontos if valor is not None]
+    validos = [(rotulo, valor) for rotulo, valor in pontos if not _sem_dado(valor)]
     prefixo = f"{titulo.strip()}: " if titulo.strip() else ""
     if not validos:
         return f"{prefixo}Não há dados para mostrar."
@@ -53,7 +61,12 @@ def resumo_texto(serie: Serie, titulo: str = "", unidade: str = "") -> str:
         else:
             verbo = "subiu" if fim > ini else "caiu"
             variacao = ""
-            if ini != 0:
+            if unidade.startswith("%"):
+                pontos_pct = formatar_numero(round(abs(fim - ini), 1))
+                variacao = (
+                    f" ({pontos_pct} {'ponto percentual' if pontos_pct == '1' else 'pontos percentuais'})"
+                )
+            elif ini != 0:
                 pct = abs(fim - ini) / abs(ini) * 100
                 variacao = f" ({formatar_numero(round(pct, 1))}%)"
             frases.append(

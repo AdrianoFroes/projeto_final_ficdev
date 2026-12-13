@@ -65,7 +65,7 @@ Razão de contraste WCAG 2.2 (luminância relativa, calculada em `web/estilo/tok
 
 ### 2.2 Camada de alto contraste (S20)
 
-Todos os textos chegam a 7:1 ou mais (AAA); o teste `test_alto_contraste_textos_atingem_7_para_1` garante.
+Todos os tokens de texto chegam a 7:1 ou mais (AAA); o teste `test_alto_contraste_textos_atingem_7_para_1` garante. A exceção são os selos, descrita abaixo.
 
 | Token | Hex | Razão sobre `fundo` (`#FFFFFF`) |
 |---|---|---:|
@@ -78,7 +78,7 @@ Todos os textos chegam a 7:1 ou mais (AAA); o teste `test_alto_contraste_textos_
 | `borda` | `#000000` | 21,00 (borda de 2 px) |
 | `foco` | `#0000CC` | 11,22 |
 
-Nesta camada os fundos dos avisos e selos ficam brancos, com borda preta de 2 px: o que separa um aviso do outro é o ícone, a palavra e a borda, não um tom de cor.
+Nesta camada os fundos dos avisos (`st.success`, `st.warning`, `st.error`, `st.info`) ficam brancos, com borda preta de 2 px: o que separa um aviso do outro é o ícone, a palavra e a borda, não um tom de cor. Os selos (`st.badge`) mantêm a paleta normal, que já passa no AA (menor razão: 5,53:1) **[verificar]** na F3 (#75). O rótulo do botão primário mantém a cor clara sobre `primaria` (13,31:1).
 
 ### 2.3 Cores semânticas no Streamlit
 

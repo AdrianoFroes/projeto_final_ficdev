@@ -24,9 +24,9 @@ section.main {
 
 /* st.caption, ajudas e instruções de campo com contraste >= 4,5:1 (o padrão do Streamlit usa opacidade). */
 [data-testid="stCaptionContainer"],
-[data-testid="stCaptionContainer"] *,
+[data-testid="stCaptionContainer"] *:not(a),
 [data-testid="InputInstructions"],
-[data-testid="InputInstructions"] * {
+[data-testid="InputInstructions"] *:not(a) {
   color: var(--sx-texto-suave) !important;
   opacity: 1 !important;
 }

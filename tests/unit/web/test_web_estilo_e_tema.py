@@ -110,3 +110,17 @@ def test_query_params_invalidos_viram_padrao():
         {"fonte": "<script>", "contraste": "talvez", "voz": "sim", "completa": "2"}
     )
     assert prefs == PreferenciasAcessibilidade()
+
+
+def test_alto_contraste_preserva_rotulo_claro_do_botao_primario():
+    """O <p> do rótulo do botão seria pintado de preto pela regra geral de texto (1,58:1)."""
+    css = montar_css(PreferenciasAcessibilidade(alto_contraste=True))
+    assert re.search(
+        r'\.stApp button\[kind="primary"\] \*[^{]*\{\s*color: var\(--sx-texto-sobre-primaria\) !important;',
+        css,
+    )
+
+
+def test_caption_nao_repinta_links():
+    css = montar_css(PreferenciasAcessibilidade())
+    assert '[data-testid="stCaptionContainer"] *:not(a)' in css
