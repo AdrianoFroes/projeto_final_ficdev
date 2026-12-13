@@ -35,6 +35,7 @@ topo = st.container(key="sx_topo")  # estilo + cabeçalho num bloco só (sem esp
 with topo:
     aplicar_estilo(prefs)  # mesmas escolhas que acabaram de ser regravadas em st.query_params
 
+sessao.entrar_automatico_mock()  # só com MOCK=1 e MOCK_ENTRAR_COMO=<perfil> (desenvolvimento)
 usuario = sessao.usuario()
 permissoes = sessao.permissoes()
 inicial = pagina_inicial(permissoes)

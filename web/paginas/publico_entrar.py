@@ -6,14 +6,14 @@ S06 recuperar senha é um fluxo paralelo (identificação → código e nova sen
 Com aceite pendente, o `Inicio.py` devolve qualquer outra página para cá e esta página só mostra
 a S07 (fluxos §3.2). Tokens ficam só em `sessao_tokens` (`componentes/sessao.py`).
 
-Com `MOCK=1` (e SÓ nele) há um atalho de teste "Entrar como (MOCK)" com os 7 perfis de docs/01 §5:
-ele pede tokens fictícios ao `ClienteMock` e lê as permissões do mock de `GET /v1/auth/eu`.
+No MOCK, o login de teste é automático pela variável `MOCK_ENTRAR_COMO` (`componentes/sessao.py`);
+esta tela não tem mais o quadro "Entrar como (MOCK)" (pedido da Maria Luiza, #124).
 """
 
 import contextlib
 
 import streamlit as st
-from cliente_api import PERFIS, ClienteMock, ErroApi, Tokens, modo_mock
+from cliente_api import ErroApi, Tokens
 from componentes import sessao
 from componentes.codigo import TENTATIVAS_MAXIMAS, normalizar_codigo, pode_reenviar
 from componentes.cpf import normalizar_cpf
@@ -76,16 +76,6 @@ MSG_ACEITE_SEM_SESSAO = (
     "Seu aceite foi registrado, mas não conseguimos abrir sua conta agora. Tente de novo em instantes."
 )
 MSG_ACEITE_409 = "Os termos mudaram enquanto você lia. Confira as versões novas e aceite de novo."
-
-ROTULOS_PERFIL = {
-    "solicitante": "Solicitante",
-    "atendente": "Atendente",
-    "revisor": "Revisor",
-    "gestor": "Gestor",
-    "curador_acervo": "Curador do acervo",
-    "auditor": "Auditor",
-    "admin": "Administrador",
-}
 
 
 def _ir_para(etapa: str) -> None:
@@ -173,8 +163,6 @@ def _etapa_login() -> None:
     st.page_link(
         "paginas/publico_cadastro.py", label="Ainda não tem conta? Criar conta", icon=":material/person_add:"
     )
-    if modo_mock():
-        _atalho_mock()
 
 
 # ------------------------------------------------------------------ S05 Código 2FA
@@ -417,40 +405,6 @@ def _etapa_aceite() -> None:
         _aceitar(pendentes)
         st.rerun()
     st.write('Sem o aceite, não é possível usar o assistente. Se não quiser aceitar agora, use "Sair".')
-
-
-# ------------------------------------------------------------------ atalho de teste (MOCK)
-def _entrar_mock() -> None:
-    if not modo_mock():  # defesa extra: o atalho nunca funciona fora do MOCK
-        return
-    perfil = st.session_state.get("mock_perfil")
-    try:
-        sessao.iniciar(ClienteMock.entrar_como(perfil))
-    except (ErroApi, ValueError):
-        sessao.definir_mensagem("erro", "Não foi possível entrar com este perfil de teste.")
-        return
-    sessao.limpar_fluxos_de_entrada()
-    sessao.definir_mensagem("sucesso", f"Você entrou como {ROTULOS_PERFIL[perfil]} (MOCK).")
-
-
-def _atalho_mock() -> None:
-    with st.container(border=True):
-        st.warning(
-            "MODO DE TESTE (MOCK). Este atalho só existe com MOCK=1 e não é um login de verdade. "
-            "Os dados são fictícios.",
-            icon=":material/science:",
-        )
-        st.caption(
-            f"Login fictício: maria.ficticia@exemplo.gov.br (ou termos.pendentes@exemplo.gov.br, "
-            f"com aceite pendente), senha {ClienteMock.SENHA_FICTICIA}, código {ClienteMock.CODIGO_FICTICIO}."
-        )
-        st.selectbox(
-            "Entrar como (MOCK)",
-            options=PERFIS,
-            format_func=lambda perfil: ROTULOS_PERFIL[perfil],
-            key="mock_perfil",
-        )
-        st.button("Entrar com este perfil (MOCK)", on_click=_entrar_mock, key="mock_entrar", type="primary")
 
 
 # ------------------------------------------------------------------ roteamento das etapas (D3)

@@ -10,6 +10,7 @@ import pytest
 from cliente_api import PERFIS, ClienteMock
 from componentes.layout import ABAS_PORTAL, ROTULO_ACESSAR, TEXTO_PRECISA_ENTRAR, TEXTO_SEM_PERMISSAO
 from componentes.navegacao import PAGINAS
+from componentes.sessao import entrar_automatico_mock
 from componentes.visual import TEXTO_AVISO_PROTOTIPO
 from mapa_fluxos import PAGINA_INICIAL_D4, menu_esperado
 from streamlit.testing.v1 import AppTest
@@ -170,20 +171,32 @@ def test_erro_no_catalogo_mostra_estado_de_erro_com_codigo(monkeypatch):
 
 
 # ------------------------------------------------------------------ login MOCK e sair
-def test_login_mock_preenche_a_sessao_e_vai_para_a_pagina_inicial():
-    at = abrir()
-    at.switch_page("paginas/publico_entrar.py").run()
-    assert "MODO DE TESTE (MOCK)" in at.warning[0].value
-    seletor = at.selectbox(key="mock_perfil")
-    assert seletor.label == "Entrar como (MOCK)"
-    assert len(seletor.options) == 7
-    seletor.select("auditor").run()
-    at.button(key="mock_entrar").click().run()
+def test_entrada_automatica_mock_abre_o_perfil_uma_vez(monkeypatch):
+    monkeypatch.setenv("MOCK_ENTRAR_COMO", "auditor")
+    at = AppTest.from_file(INICIO, default_timeout=TEMPO_LIMITE).run()
     assert not at.exception
     assert at.session_state["sessao_usuario"]["papeis"] == ["auditor"]
-    assert "auditoria:ver" in at.session_state["sessao_usuario"]["permissoes"]
     assert [t.value for t in at.title] == ["Fila de solicitações"]
-    assert at.success[0].value == "Você entrou como Auditor (MOCK)."
+    at.button(key="botao_sair").click().run()
+    at.run()  # depois de sair, não entra de novo sozinho
+    assert "sessao_usuario" not in at.session_state
+    assert [t.value for t in at.title] == [TITULO_BOAS_VINDAS]
+
+
+def test_entrada_automatica_ignora_perfil_desconhecido_e_sem_mock(monkeypatch):
+    monkeypatch.setenv("MOCK_ENTRAR_COMO", "chefe")
+    at = AppTest.from_file(INICIO, default_timeout=TEMPO_LIMITE).run()
+    assert not at.exception
+    assert "sessao_usuario" not in at.session_state
+    assert entrar_automatico_mock({"MOCK_ENTRAR_COMO": "gestor"}) is False  # sem MOCK=1
+
+
+def test_tela_entrar_sem_quadro_de_teste_mock():
+    at = abrir()
+    at.switch_page("paginas/publico_entrar.py").run()
+    assert not at.exception
+    assert not any("MODO DE TESTE" in w.value for w in at.warning)
+    assert len(at.selectbox) == 0
 
 
 def test_sair_limpa_a_sessao_e_volta_para_boas_vindas():

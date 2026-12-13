@@ -33,7 +33,9 @@ acessibilidade e os rascunhos ficam (wireframes §1.5, item 14).
 from __future__ import annotations
 
 import contextlib
+import os
 import threading
+from collections.abc import Mapping
 from typing import Literal, NotRequired, TypedDict
 
 import streamlit as st
@@ -132,6 +134,34 @@ def aceites_pendentes() -> list[AceitePendente]:
     """Documentos ainda não aceitos pela sessão (ausente = nenhum). Não vazio: S07 é o único destino."""
     atual = usuario()
     return list((atual or {}).get("aceites_pendentes") or [])
+
+
+VARIAVEL_PERFIL_MOCK = "MOCK_ENTRAR_COMO"
+CHAVE_MOCK_AUTOMATICO = "mock_entrada_automatica_feita"
+
+
+def entrar_automatico_mock(ambiente: Mapping[str, str] | None = None) -> bool:
+    """Atalho de desenvolvimento: com `MOCK=1` e `MOCK_ENTRAR_COMO=<perfil>`, entra sozinho.
+
+    Só no MOCK (que é recusado com `AMBIENTE=producao`) e uma vez por sessão do navegador: depois de
+    "Sair da conta" a pessoa continua fora. Perfil desconhecido é ignorado (fica a tela pública).
+    Devolve True quando abriu a sessão.
+    """
+    env = os.environ if ambiente is None else ambiente
+    perfil = env.get(VARIAVEL_PERFIL_MOCK, "").strip()
+    if (
+        not perfil
+        or not modo_mock(env)
+        or usuario() is not None
+        or st.session_state.get(CHAVE_MOCK_AUTOMATICO)
+    ):
+        return False
+    st.session_state[CHAVE_MOCK_AUTOMATICO] = True
+    try:
+        iniciar(ClienteMock.entrar_como(perfil))
+    except (ErroApi, ValueError):
+        return False
+    return True
 
 
 def iniciar(tokens: Tokens) -> UsuarioSessao:
