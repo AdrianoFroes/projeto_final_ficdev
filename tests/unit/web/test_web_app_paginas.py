@@ -1,0 +1,236 @@
+"""AppTest do esqueleto (#20): todas as páginas × 7 perfis + anônimo, menu, sem permissão e MOCK.
+
+Sem rede: tudo roda com `MOCK=1` (ClienteMock), exceto o teste que confere que o login de teste some
+sem o MOCK.
+"""
+
+from pathlib import Path
+
+import pytest
+from cliente_api import PERFIS, ClienteMock
+from componentes.layout import TEXTO_PRECISA_ENTRAR, TEXTO_SEM_PERMISSAO
+from componentes.navegacao import PAGINAS
+from componentes.visual import TEXTO_AVISO_PROTOTIPO
+from mapa_fluxos import PAGINA_INICIAL_D4, menu_esperado
+from streamlit.testing.v1 import AppTest
+
+INICIO = str(Path(__file__).resolve().parents[3] / "web" / "Inicio.py")
+NAO_LIDAS = {"solicitante": 2}  # web/mock/notificacoes.json; quem tem fila:ver soma 1 da equipe
+PAGINAS_DE_ENTRADA = {"Boas-vindas", "Entrar", "Criar conta", "Aceitar convite"}
+
+
+@pytest.fixture(autouse=True)
+def _mock(monkeypatch):
+    monkeypatch.setenv("MOCK", "1")
+
+
+def abrir(perfil: str | None = None) -> AppTest:
+    """App já executado uma vez; com `perfil`, a sessão é a que o login MOCK deixaria."""
+    at = AppTest.from_file(INICIO, default_timeout=60)
+    if perfil is not None:
+        tokens = ClienteMock.entrar_como(perfil)
+        at.session_state["sessao_tokens"] = tokens
+        at.session_state["sessao_usuario"] = ClienteMock(tokens).auth_eu()
+    return at.run()
+
+
+def links_da_barra(at: AppTest) -> list[str]:
+    return [p.value for p in at.sidebar.page_link]
+
+
+def esperado_ao_abrir(perfil: str | None, titulo: str) -> str:
+    """Estado esperado de cada página, derivado da tabela dos fluxos (não do código)."""
+    if titulo == "Ajuda":
+        return "permitido"
+    if perfil is None:
+        return "permitido" if titulo in PAGINAS_DE_ENTRADA else "precisa_entrar"
+    if titulo in PAGINAS_DE_ENTRADA:
+        return "ja_conectado"
+    visiveis = {t for paginas in menu_esperado(perfil).values() for t in paginas}
+    return "permitido" if titulo in visiveis else "sem_permissao"
+
+
+# ------------------------------------------------------------------ todas as páginas
+@pytest.mark.parametrize("perfil", [None, *PERFIS], ids=lambda p: p or "anonimo")
+def test_todas_as_paginas_renderizam_para_cada_perfil(perfil):
+    at = abrir(perfil)
+    assert not at.exception
+    for definicao in PAGINAS:
+        at.switch_page(definicao.arquivo).run()
+        contexto = f"{perfil or 'anonimo'} em {definicao.arquivo}"
+        assert not at.exception, contexto
+        assert [t.value for t in at.title] == [definicao.titulo], contexto
+        assert at.main.caption[-1].value.endswith(TEXTO_AVISO_PROTOTIPO), contexto
+        estado = esperado_ao_abrir(perfil, definicao.titulo)
+        avisos = [w.value for w in at.warning]
+        infos = [i.value for i in at.info]
+        if estado == "permitido":
+            assert any(i.startswith("Em construção — issue #") for i in infos), contexto
+            assert TEXTO_SEM_PERMISSAO not in avisos, contexto
+        elif estado == "sem_permissao":
+            assert avisos == [TEXTO_SEM_PERMISSAO], contexto
+            assert [p.value for p in at.main.page_link] == ["Ir para a página inicial"], contexto
+        elif estado == "precisa_entrar":
+            assert avisos == [TEXTO_PRECISA_ENTRAR], contexto
+            assert [p.value for p in at.main.page_link] == ["Entrar"], contexto
+        else:
+            assert infos == [definicao.mensagem_conectado], contexto
+
+
+# ------------------------------------------------------------------ menu e barra lateral
+@pytest.mark.parametrize("perfil", PERFIS)
+def test_menu_da_barra_lateral_bate_com_fluxos(perfil):
+    at = abrir(perfil)
+    esperado = menu_esperado(perfil)
+    nao_lidas = NAO_LIDAS.get(perfil, 3 if "Equipe SEPLAG" in esperado else 2)
+    paginas_menu = [titulo for paginas in esperado.values() for titulo in paginas]
+    # Ordem D5: sino (2), menu (4), Ajuda (5). A acessibilidade fica entre o menu e a Ajuda.
+    assert links_da_barra(at) == [f"Notificações ({nao_lidas})", *paginas_menu, "Ajuda"]
+    secoes = [m.value.strip("*") for m in at.sidebar.markdown if m.value.strip("*") in esperado]
+    assert secoes == list(esperado)
+    assert at.sidebar.expander[0].label == "Acessibilidade"
+    assert at.sidebar.button(key="botao_sair").label == "Sair"
+
+
+@pytest.mark.parametrize("perfil", PERFIS)
+def test_pagina_inicial_por_perfil_d4(perfil):
+    at = abrir(perfil)
+    assert [t.value for t in at.title] == [PAGINA_INICIAL_D4[perfil]]
+
+
+def test_barra_lateral_antes_do_login():
+    at = abrir()
+    assert links_da_barra(at) == ["Boas-vindas", "Entrar", "Criar conta", "Ajuda"]
+    assert len(at.sidebar.button) == 0  # sem Sair
+    assert [t.value for t in at.title] == ["Boas-vindas"]
+    assert "Concursos públicos" in at.main.markdown[0].value
+    assert "Sobre a SEPLAG" not in at.main.markdown[0].value  # GERAL não vira cartão
+
+
+def test_sino_sem_numero_quando_a_contagem_falha(monkeypatch):
+    from cliente_api import ErroApi
+
+    def falha(self):
+        raise ErroApi(503, title="Indisponível", correlation_id="0b8f3c2e-0000-4000-8000-000000000000")
+
+    monkeypatch.setattr(ClienteMock, "contar_notificacoes_nao_lidas", falha)
+    at = abrir("solicitante")
+    assert not at.exception
+    assert links_da_barra(at)[0] == "Notificações"
+
+
+def test_erro_no_catalogo_mostra_estado_de_erro_com_codigo(monkeypatch):
+    from cliente_api import ErroApi
+
+    def falha(self):
+        raise ErroApi(0, title="Sem conexão", correlation_id="0b8f3c2e-5d1a-4c6b-9e7f-112233445566")
+
+    monkeypatch.setattr(ClienteMock, "listar_servicos", falha)
+    at = abrir()
+    assert not at.exception
+    assert at.error[0].value == "Não conseguimos carregar a lista de serviços."
+    assert any("Código para suporte: 0b8f3c2e." in c.value for c in at.main.caption)
+    assert at.button(key="servicos_tentar").label == "Tentar de novo"
+
+
+# ------------------------------------------------------------------ login MOCK e sair
+def test_login_mock_preenche_a_sessao_e_vai_para_a_pagina_inicial():
+    at = abrir()
+    at.switch_page("paginas/publico_entrar.py").run()
+    assert "MODO DE TESTE (MOCK)" in at.warning[0].value
+    seletor = at.selectbox(key="mock_perfil")
+    assert seletor.label == "Entrar como (MOCK)"
+    assert len(seletor.options) == 7
+    seletor.select("auditor").run()
+    at.button(key="mock_entrar").click().run()
+    assert not at.exception
+    assert at.session_state["sessao_usuario"]["papeis"] == ["auditor"]
+    assert "auditoria:ver" in at.session_state["sessao_usuario"]["permissoes"]
+    assert [t.value for t in at.title] == ["Fila de solicitações"]
+    assert at.success[0].value == "Você entrou como Auditor (MOCK)."
+
+
+def test_sair_limpa_a_sessao_e_volta_para_boas_vindas():
+    at = abrir("solicitante")
+    at.button(key="botao_sair").click().run()
+    assert not at.exception
+    assert "sessao_tokens" not in at.session_state
+    assert "sessao_usuario" not in at.session_state
+    assert [t.value for t in at.title] == ["Boas-vindas"]
+    assert at.success[0].value == "Você saiu da sua conta."
+    assert links_da_barra(at) == ["Boas-vindas", "Entrar", "Criar conta", "Ajuda"]
+
+
+def test_login_mock_nao_aparece_sem_mock(monkeypatch):
+    monkeypatch.delenv("MOCK", raising=False)
+    monkeypatch.setenv("API_URL", "http://127.0.0.1:9")  # porta fechada: nenhuma rede de verdade
+    at = AppTest.from_file(INICIO, default_timeout=60).run()
+    at.switch_page("paginas/publico_entrar.py").run()
+    assert not at.exception
+    assert [t.value for t in at.title] == ["Entrar"]
+    assert len(at.selectbox) == 0
+    assert not any("MOCK" in w.value for w in at.warning)
+    assert not any("MOCK" in c.value for c in at.sidebar.caption)
+
+
+# ------------------------------------------------------------------ S20 acessibilidade
+def test_s20_grava_preferencias_na_sessao_e_na_url():
+    at = abrir()
+    at.segmented_control(key="s20_tamanho").set_value("Grande").run()
+    assert at.query_params["fonte"] == "grande"
+    assert at.sidebar.success[0].value == "Tamanho do texto: Grande."
+    at.toggle(key="s20_contraste").set_value(True).run()
+    at.toggle(key="s20_voz").set_value(True).run()
+    at.toggle(key="s20_completa").set_value(True).run()
+    assert dict(at.query_params) == {"fonte": "grande", "contraste": "1", "voz": "1", "completa": "1"}
+    assert at.sidebar.success[0].value == "As respostas vão aparecer completas, de uma vez."
+    prefs = at.session_state["preferencias_acessibilidade"]
+    assert (prefs.tamanho_texto, prefs.alto_contraste, prefs.leitura_automatica, prefs.resposta_completa) == (
+        "grande",
+        True,
+        True,
+        True,
+    )
+    css = at.html[0].value
+    assert "html{font-size:125%;}" in css
+    assert "@media (prefers-contrast: more)" not in css  # contraste ligado de vez
+    # Troca de página: a sessão mantém as escolhas
+    at.switch_page("paginas/ajuda.py").run()
+    assert at.query_params["fonte"] == "grande"
+    assert at.segmented_control(key="s20_tamanho").value == "Grande"
+
+
+def test_s20_rele_a_url_no_recarregamento():
+    at = AppTest.from_file(INICIO, default_timeout=60)
+    at.query_params["fonte"] = "muito_grande"
+    at.query_params["contraste"] = "1"
+    at.query_params["voz"] = "1"
+    at.run()
+    assert not at.exception
+    assert at.segmented_control(key="s20_tamanho").value == "Muito grande"
+    assert at.toggle(key="s20_contraste").value is True
+    assert at.toggle(key="s20_voz").value is True
+    assert at.toggle(key="s20_completa").value is False
+    assert "html{font-size:150%;}" in at.html[0].value
+
+
+def test_s20_url_invalida_vira_padrao():
+    at = AppTest.from_file(INICIO, default_timeout=60)
+    at.query_params["fonte"] = "<script>"
+    at.run()
+    assert not at.exception
+    assert at.segmented_control(key="s20_tamanho").value == "Normal"
+    assert "fonte" not in at.query_params
+
+
+def test_s20_textos_fixos_do_wireframe():
+    at = abrir()
+    legendas = [c.value for c in at.sidebar.caption]
+    assert "Tab avança · Shift+Tab volta · Enter envia a pergunta · Esc fecha janelas." in legendas
+    assert "Esta página guarda suas escolhas só neste navegador até a conta salvar preferências." in legendas
+    rotulos = [t.label for t in at.sidebar.toggle]
+    assert rotulos == [
+        "Alto contraste",
+        "Ouvir cada resposta automaticamente",
+        "Esperar a resposta completa para exibir",
+    ]

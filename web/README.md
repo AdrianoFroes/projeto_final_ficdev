@@ -1,0 +1,62 @@
+# web/ — interface Streamlit do Assistente SEPLAG-MT
+
+Protótipo acadêmico: não é canal oficial da SEPLAG-MT. Squad Experiência.
+
+## Como rodar
+
+```bash
+# Sem API (dados fictícios de web/mock/): use este modo até a API existir
+MOCK=1 streamlit run web/Inicio.py
+
+# Com a API local (uvicorn em :8000)
+API_URL=http://localhost:8000 streamlit run web/Inicio.py
+```
+
+No Windows (PowerShell): `$env:MOCK="1"; streamlit run web/Inicio.py`.
+
+Com `MOCK=1`, a página **Entrar** mostra o atalho de teste **"Entrar como (MOCK)"** com os 7 perfis
+(docs/01 §5). Ele só aparece com `MOCK=1` e a barra lateral avisa que o modo de teste está ligado.
+
+Testes: `pytest tests/unit/web -q` (AppTest, sem navegador e sem rede).
+
+## Estrutura
+
+| Caminho | O que é |
+|---|---|
+| `Inicio.py` | Ponto de entrada: preferências e CSS, `st.navigation` (escondido), barra lateral, página atual ou estado de bloqueio, aviso de protótipo. |
+| `cliente_api.py` | **Único** ponto de acesso à API (`httpx`), com `MOCK=1`, renovação do token, `X-Correlation-ID` e erros RFC 7807 em `ErroApi`. |
+| `mock/*.json` | Dados fictícios no formato do `contracts/openapi.yaml` (os testes validam). |
+| `paginas/` | Uma página por arquivo (`publico_*`, `cidadao_*`, `equipe_*`, `gestao_*`, `conta_*`, `ajuda`). |
+| `componentes/navegacao.py` | Mapa página × permissão × seção (fluxos §3). Python puro. |
+| `componentes/layout.py` | Barra lateral na ordem D5, mensagens do topo, estados (sem permissão, erro, em construção). |
+| `componentes/acessibilidade.py` | Painel S20 (tamanho do texto, alto contraste, voz, resposta completa) e persistência na URL. |
+| `componentes/sessao.py` | Chaves do `st.session_state` (tabela no docstring), login e saída. |
+| `componentes/visual.py`, `situacao.py`, `formulario.py`, `graficos.py` | Componentes base do design system (#19). |
+| `estilo/` | Tokens, preferências e CSS do design system. |
+
+Regras: a web não importa `seplag_ia` nem fala com o banco ou com a OpenAI; tokens ficam só em
+`st.session_state` (nunca na URL nem em log); conteúdo de usuário ou de documento é mostrado com
+`st.text`, nunca com `st.markdown`.
+
+## Como funciona a navegação
+
+- O menu é montado pelas **permissões** de `GET /v1/auth/eu`, não pelo nome do papel (D1).
+- Todas as páginas ficam registradas no `st.navigation(position="hidden")`; o menu visível é
+  desenhado com `st.page_link` na ordem D5. Por isso uma página sem permissão aberta por link mostra
+  "Você não tem acesso a esta área" em vez de sumir.
+- A página inicial depende das permissões (D4): fila para a equipe, acervo para o curador,
+  assistente para o solicitante, Boas-vindas antes do login.
+
+## Como adicionar uma página
+
+1. Crie `web/paginas/<area>_<nome>.py`. Comece com um `st.title` único (ou use
+   `pagina_em_construcao(titulo, descricao, issue=N)` enquanto a tela não existe). Não chame
+   `aplicar_estilo` nem `aviso_prototipo`: o `Inicio.py` já faz isso.
+2. Registre a página em `PAGINAS` (`web/componentes/navegacao.py`), na posição do menu, com
+   `permissao` (um valor de `x-permissao` do contrato), `secao`, ícone Material e `url_path`.
+3. Se a página for de uma seção nova ou mudar o mapa, atualize `docs/ux/fluxos.md` §3.2 e a tabela
+   esperada em `tests/unit/web/mapa_fluxos.py`.
+4. Chamadas à API: acrescente o método em `cliente_api.py` (no `ClienteApi`, no `ClienteHttp` e no
+   `ClienteMock`), o dado fictício em `web/mock/` e a validação contra o schema em
+   `tests/unit/web/test_web_cliente_api.py`.
+5. Toda tela tem estado vazio, carregando e erro (fluxos §8). Para erro, use `mostrar_erro(...)`.

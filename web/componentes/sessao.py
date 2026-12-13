@@ -1,0 +1,108 @@
+"""Estado da sessão (`st.session_state`) e acesso ao `cliente_api`.
+
+Chaves documentadas (todas definidas aqui; nenhuma outra parte da web inventa chave de sessão):
+
+| Chave | Conteúdo |
+|---|---|
+| `sessao_tokens` | `Tokens` do login. Só aqui: nunca na URL, nunca em log. |
+| `sessao_usuario` | `UsuarioSessao` de `GET /v1/auth/eu` (monta o menu pelas permissões). |
+| `preferencias_acessibilidade` | `PreferenciasAcessibilidade` da S20 (ver `componentes/acessibilidade.py`). |
+| `mensagem_topo` | `(tipo, texto)` mostrado uma vez no topo da área principal + toast (wireframes §1.4). |
+| `ir_para_pagina_inicial` | `True`: o `Inicio.py` vai para a página inicial (depois de entrar ou sair). |
+| `ultimo_correlation_id` | correlation_id da última chamada à API ("código para suporte" na Ajuda). |
+| `s20_*` | valores dos controles do painel de acessibilidade. |
+
+Ao sair, só os tokens, o usuário e o que é da conta são apagados; as preferências de
+acessibilidade e os rascunhos ficam (wireframes §1.5, item 14).
+"""
+
+from __future__ import annotations
+
+import contextlib
+from typing import Literal
+
+import streamlit as st
+from cliente_api import ClienteHttp, ClienteMock, ErroApi, Tokens, UsuarioSessao, criar_cliente
+
+CHAVE_TOKENS = "sessao_tokens"
+CHAVE_USUARIO = "sessao_usuario"
+CHAVE_PREFERENCIAS = "preferencias_acessibilidade"
+CHAVE_MENSAGEM = "mensagem_topo"
+CHAVE_IR_INICIO = "ir_para_pagina_inicial"
+CHAVE_CORRELACAO = "ultimo_correlation_id"
+
+TipoMensagem = Literal["sucesso", "erro", "info"]
+
+
+def _guardar_tokens(tokens: Tokens | None) -> None:
+    if tokens is None:
+        st.session_state.pop(CHAVE_TOKENS, None)
+        st.session_state.pop(CHAVE_USUARIO, None)
+    else:
+        st.session_state[CHAVE_TOKENS] = tokens
+
+
+def _guardar_correlacao(correlation_id: str) -> None:
+    st.session_state[CHAVE_CORRELACAO] = correlation_id
+
+
+def cliente() -> ClienteMock | ClienteHttp:
+    """Cliente da API com os tokens da sessão; renovação e correlation_id voltam para a sessão."""
+    return criar_cliente(
+        st.session_state.get(CHAVE_TOKENS),
+        ao_renovar_tokens=_guardar_tokens,
+        ao_registrar_correlacao=_guardar_correlacao,
+    )
+
+
+def usuario() -> UsuarioSessao | None:
+    """Usuário da sessão, ou None se ninguém entrou."""
+    return st.session_state.get(CHAVE_USUARIO)
+
+
+def permissoes() -> list[str] | None:
+    """Permissões da sessão (D1), ou None se ninguém entrou."""
+    atual = usuario()
+    return None if atual is None else list(atual["permissoes"])
+
+
+def iniciar(tokens: Tokens) -> UsuarioSessao:
+    """Guarda os tokens, lê `GET /v1/auth/eu` e pede a troca para a página inicial.
+
+    Levanta `ErroApi` se a API recusar; nesse caso a sessão fica limpa.
+    """
+    _guardar_tokens(tokens)
+    try:
+        dados = cliente().auth_eu()
+    except ErroApi:
+        _guardar_tokens(None)
+        raise
+    st.session_state[CHAVE_USUARIO] = dados
+    st.session_state[CHAVE_IR_INICIO] = True
+    return dados
+
+
+def encerrar() -> None:
+    """Sai da conta: avisa a API (falha não impede a saída) e apaga só o que é da sessão."""
+    if CHAVE_TOKENS in st.session_state:
+        # A web descarta os tokens de qualquer jeito; o access token expira em 15 min.
+        with contextlib.suppress(ErroApi):
+            cliente().sair()
+    _guardar_tokens(None)
+    definir_mensagem("sucesso", "Você saiu da sua conta.")
+    st.session_state[CHAVE_IR_INICIO] = True
+
+
+def definir_mensagem(tipo: TipoMensagem, texto: str) -> None:
+    """Agenda uma mensagem para o topo da próxima execução (fixa + toast, wireframes §1.4)."""
+    st.session_state[CHAVE_MENSAGEM] = (tipo, texto)
+
+
+def consumir_mensagem() -> tuple[TipoMensagem, str] | None:
+    """Tira a mensagem agendada (mostrada uma vez)."""
+    return st.session_state.pop(CHAVE_MENSAGEM, None)
+
+
+def consumir_ir_inicio() -> bool:
+    """True uma vez depois de entrar ou sair."""
+    return bool(st.session_state.pop(CHAVE_IR_INICIO, False))

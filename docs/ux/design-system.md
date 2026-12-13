@@ -130,7 +130,7 @@ Cada componente tem uma função **pura** (testável sem navegador) e, quando pr
 | `situacao.rotulo_sla(faixa)` | `mostrar_sla(faixa, prazo=None)` | "No prazo", "Vence em até 2 dias", "Prazo vencido", cada uma com ícone distinto. |
 | `visual.TEXTO_AVISO_PROTOTIPO` | `aviso_prototipo()` | "Protótipo acadêmico — não é canal oficial da SEPLAG-MT." como último bloco da área principal, não fixo. |
 | `formulario.resumo_erros(erros)` | `mostrar_resumo_erros(erros)` | "Confira 2 campos: CPF, Senha." em `st.error`, **antes** do formulário. |
-| `formulario.rotulo_campo(texto, erro=None, opcional=False, ajuda=None)` | (usar como `label=` do campo) | "CPF (só números) (opcional) — erro: este CPF não é válido". Erro e ajuda dentro do rótulo, que é o que o leitor de tela lê. |
+| `formulario.rotulo_campo(texto, erro=None, opcional=False, ajuda=None)` | (usar como `label=` do campo) | Sem erro: "CPF (só números)". Com erro, o erro vem antes da ajuda (wireframes §1.4): "CPF — erro: este CPF não é válido (só números)". Erro e ajuda dentro do rótulo, que é o que o leitor de tela lê. |
 | `graficos.resumo_texto(serie, titulo="", unidade="")` | (use com `st.caption`/`st.markdown`) | Resumo de gráfico por regras fixas, sem LLM: pontos, maior, menor e variação. Fica visível ao lado de cada gráfico, mais a tabela equivalente. |
 | `preferencias.PreferenciasAcessibilidade` | — | Tamanho, contraste (`None` = seguir o sistema), voz automática, resposta completa. `para_query_params`/`de_query_params` guardam em `?fonte=grande&contraste=1`. |
 
