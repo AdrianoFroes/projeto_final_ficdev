@@ -127,9 +127,24 @@ def test_mock_registra_correlation_id():
 
 
 # ------------------------------------------------------------------ fábrica e MOCK
-def test_modo_mock_so_com_1():
-    assert modo_mock({"MOCK": "1"})
-    assert not modo_mock({"MOCK": "0"})
+@pytest.mark.parametrize(
+    ("valor", "esperado"),
+    [
+        ("1", True),
+        ("1 ", True),
+        ("0", False),
+        ("true", False),
+        ("yes", False),
+        (" ", False),
+        ("01", False),
+        ("", False),
+    ],
+)
+def test_modo_mock_so_com_1(valor, esperado):
+    assert modo_mock({"MOCK": valor}) is esperado
+
+
+def test_modo_mock_sem_variavel():
     assert not modo_mock({})
 
 
@@ -334,3 +349,31 @@ def test_log_nunca_tem_token(caplog):
     for registro in caplog.records:
         assert "token-de-acesso-ficticio" not in str(registro.__dict__)
         assert "Pessoa Ficticia de Teste" not in str(registro.__dict__)
+
+
+def test_segregacao_mostra_o_detail_da_api():
+    resposta = problema(403, "segregacao-de-funcoes", detail="Outro revisor precisa aprovar.")
+    with pytest.raises(ErroApi) as erro:
+        cliente_http(lambda _: resposta).auth_eu()
+    assert erro.value.mensagem_amigavel == "Outro revisor precisa aprovar."
+    assert "não tem acesso" not in erro.value.mensagem_amigavel
+
+
+def test_segregacao_sem_detail_usa_o_texto_dos_fluxos():
+    erro = ErroApi(403, type=f"{PREFIXO}segregacao-de-funcoes", title="Segregação de funções")
+    assert erro.mensagem_amigavel == (
+        "Quem editou a última versão não pode aprová-la. Peça a outro revisor ou ao gestor."
+    )
+
+
+def test_texto_longo_para_audio():
+    erro = ErroApi(422, type=f"{PREFIXO}texto-longo-para-audio", detail="Texto acima do limite.")
+    assert erro.mensagem_amigavel == (
+        "Esta resposta é longa demais para ouvir. Leia o texto ou use o leitor de tela."
+    )
+
+
+def test_transporte_real_do_httpx_esta_bloqueado_nos_testes():
+    # RuntimeError (e não httpx.HTTPError) para o teste quebrar em vez de virar "sem conexão".
+    with pytest.raises(RuntimeError, match="teste tentou acessar a rede"):
+        ClienteHttp("http://127.0.0.1:9").listar_servicos()

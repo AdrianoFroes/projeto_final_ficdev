@@ -16,6 +16,7 @@ from streamlit.testing.v1 import AppTest
 
 INICIO = str(Path(__file__).resolve().parents[3] / "web" / "Inicio.py")
 NAO_LIDAS = {"solicitante": 2}  # web/mock/notificacoes.json; quem tem fila:ver soma 1 da equipe
+TEMPO_LIMITE = 10  # s por execução do AppTest
 PAGINAS_DE_ENTRADA = {"Boas-vindas", "Entrar", "Criar conta", "Aceitar convite"}
 
 
@@ -26,7 +27,7 @@ def _mock(monkeypatch):
 
 def abrir(perfil: str | None = None) -> AppTest:
     """App já executado uma vez; com `perfil`, a sessão é a que o login MOCK deixaria."""
-    at = AppTest.from_file(INICIO, default_timeout=60)
+    at = AppTest.from_file(INICIO, default_timeout=TEMPO_LIMITE)
     if perfil is not None:
         tokens = ClienteMock.entrar_como(perfil)
         at.session_state["sessao_tokens"] = tokens
@@ -103,8 +104,10 @@ def test_barra_lateral_antes_do_login():
     assert links_da_barra(at) == ["Boas-vindas", "Entrar", "Criar conta", "Ajuda"]
     assert len(at.sidebar.button) == 0  # sem Sair
     assert [t.value for t in at.title] == ["Boas-vindas"]
-    assert "Concursos públicos" in at.main.markdown[0].value
-    assert "Sobre a SEPLAG" not in at.main.markdown[0].value  # GERAL não vira cartão
+    nomes = [t.value for t in at.main.text]
+    assert "• Concursos públicos" in nomes
+    assert not any("Sobre a SEPLAG" in n for n in nomes)  # GERAL não vira cartão
+    assert not any("Concursos" in m.value for m in at.main.markdown)  # nome da API nunca em markdown
 
 
 def test_sino_sem_numero_quando_a_contagem_falha(monkeypatch):
@@ -162,9 +165,14 @@ def test_sair_limpa_a_sessao_e_volta_para_boas_vindas():
 
 
 def test_login_mock_nao_aparece_sem_mock(monkeypatch):
+    from cliente_api import ClienteHttp, ErroApi
+
+    def sem_conexao(self, metodo, caminho, **_):
+        raise ErroApi(0, title="Sem conexão (teste)", correlation_id="0b8f3c2e-0000-4000-8000-000000000000")
+
     monkeypatch.delenv("MOCK", raising=False)
-    monkeypatch.setenv("API_URL", "http://127.0.0.1:9")  # porta fechada: nenhuma rede de verdade
-    at = AppTest.from_file(INICIO, default_timeout=60).run()
+    monkeypatch.setattr(ClienteHttp, "_enviar", sem_conexao)  # falha na hora, sem tocar a rede
+    at = AppTest.from_file(INICIO, default_timeout=TEMPO_LIMITE).run()
     at.switch_page("paginas/publico_entrar.py").run()
     assert not at.exception
     assert [t.value for t in at.title] == ["Entrar"]
@@ -201,7 +209,7 @@ def test_s20_grava_preferencias_na_sessao_e_na_url():
 
 
 def test_s20_rele_a_url_no_recarregamento():
-    at = AppTest.from_file(INICIO, default_timeout=60)
+    at = AppTest.from_file(INICIO, default_timeout=TEMPO_LIMITE)
     at.query_params["fonte"] = "muito_grande"
     at.query_params["contraste"] = "1"
     at.query_params["voz"] = "1"
@@ -215,7 +223,7 @@ def test_s20_rele_a_url_no_recarregamento():
 
 
 def test_s20_url_invalida_vira_padrao():
-    at = AppTest.from_file(INICIO, default_timeout=60)
+    at = AppTest.from_file(INICIO, default_timeout=TEMPO_LIMITE)
     at.query_params["fonte"] = "<script>"
     at.run()
     assert not at.exception

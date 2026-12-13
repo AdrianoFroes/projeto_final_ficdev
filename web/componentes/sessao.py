@@ -12,6 +12,9 @@ Chaves documentadas (todas definidas aqui; nenhuma outra parte da web inventa ch
 | `ultimo_correlation_id` | correlation_id da última chamada à API ("código para suporte" na Ajuda). |
 | `s20_*` | valores dos controles do painel de acessibilidade. |
 
+As permissões são lidas UMA vez, no login (`iniciar`), e guardadas em `sessao_usuario`; o menu não
+chama `GET /v1/auth/eu` a cada execução. Mudança de papel vale a partir do próximo login.
+
 Ao sair, só os tokens, o usuário e o que é da conta são apagados; as preferências de
 acessibilidade e os rascunhos ficam (wireframes §1.5, item 14).
 """
@@ -78,6 +81,7 @@ def iniciar(tokens: Tokens) -> UsuarioSessao:
         _guardar_tokens(None)
         raise
     st.session_state[CHAVE_USUARIO] = dados
+    # TODO(#65): aceites_pendentes leva à S07 como único destino
     st.session_state[CHAVE_IR_INICIO] = True
     return dados
 

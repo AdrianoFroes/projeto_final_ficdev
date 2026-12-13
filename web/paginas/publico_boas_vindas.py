@@ -27,4 +27,6 @@ else:
     if not cartoes:
         st.info("Os serviços estão sendo atualizados. Você ainda pode conversar com o assistente.")
     else:
-        st.markdown("\n".join(f"- {s['nome']}" for s in cartoes))
+        # Nome vem da API: st.text (sem interpretar Markdown), nunca st.markdown (web/README).
+        for servico in cartoes:
+            st.text(f"• {servico['nome']}")

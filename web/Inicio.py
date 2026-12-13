@@ -20,10 +20,9 @@ from componentes.acessibilidade import sincronizar_preferencias
 from componentes.layout import barra_lateral, mostrar_bloqueio, mostrar_mensagem_topo
 from componentes.navegacao import PAGINAS, acesso, pagina_inicial
 from componentes.visual import aplicar_estilo, aviso_prototipo
-from estilo.preferencias import PreferenciasAcessibilidade
 
 prefs = sincronizar_preferencias(st.query_params, st.session_state)
-aplicar_estilo(PreferenciasAcessibilidade.de_query_params(st.query_params))
+aplicar_estilo(prefs)  # mesmas escolhas que acabaram de ser regravadas em st.query_params
 
 usuario = sessao.usuario()
 permissoes = sessao.permissoes()

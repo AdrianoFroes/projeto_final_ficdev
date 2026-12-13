@@ -21,6 +21,8 @@ ROTULOS_PERFIL = {
 
 
 def _entrar_mock() -> None:
+    if not modo_mock():  # defesa extra: o atalho nunca funciona fora do MOCK
+        return
     perfil = st.session_state.get("mock_perfil")
     try:
         sessao.iniciar(ClienteMock.entrar_como(perfil))

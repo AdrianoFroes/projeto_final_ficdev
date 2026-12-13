@@ -36,6 +36,8 @@ from typing import Any, Literal, NotRequired, Protocol, TypedDict
 import httpx
 
 logger = logging.getLogger(__name__)
+# O httpx registra a URL completa em INFO; fica em WARNING para o log da web seguir o nosso formato.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 VARIAVEL_MOCK = "MOCK"
 VARIAVEL_URL = "API_URL"
@@ -144,6 +146,9 @@ _MENSAGENS_POR_TIPO = {
     "transicao-invalida": (
         "Este pedido mudou de situação enquanto você trabalhava. Os dados foram atualizados."
     ),
+    "texto-longo-para-audio": (
+        "Esta resposta é longa demais para ouvir. Leia o texto ou use o leitor de tela."
+    ),
     "tipo-arquivo-nao-permitido": (
         "Este tipo de arquivo não é aceito. Use PDF, imagem (PNG/JPG), Word, Excel, CSV, JSON ou áudio."
     ),
@@ -154,6 +159,8 @@ _MENSAGENS_POR_STATUS = {
     404: "Não encontramos este item na sua conta.",
     413: "Este arquivo passa de 4 MB. Envie um arquivo menor ou divida em partes.",
 }
+# 403 segregacao-de-funcoes: a web mostra o `detail` da API; este texto só entra se ele vier vazio.
+_MENSAGEM_SEGREGACAO = "Quem editou a última versão não pode aprová-la. Peça a outro revisor ou ao gestor."
 _MENSAGEM_TECNICA = "Não conseguimos falar com o servidor agora. Tente de novo em instantes."
 
 
@@ -206,6 +213,8 @@ class ErroApi(Exception):
         """Texto acionável para a pessoa (fluxos §7). Nunca mostra a permissão técnica."""
         if self.tecnico:
             return _MENSAGEM_TECNICA
+        if self.tipo_curto == "segregacao-de-funcoes":
+            return self.detail or _MENSAGEM_SEGREGACAO
         if self.tipo_curto in _MENSAGENS_POR_TIPO:
             return _MENSAGENS_POR_TIPO[self.tipo_curto]
         if self.status == 429:
