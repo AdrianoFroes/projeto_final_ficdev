@@ -1,7 +1,7 @@
 # =====================================================================================
 # Contrato da API REST — Assistente Inteligente SEPLAG-MT (protótipo acadêmico)
 #
-# Versão do contrato: 1.4.1 (caminhos com prefixo /v1; ver info.version). Dono: Squad Núcleo.
+# Versão do contrato: 1.5.0 (caminhos com prefixo /v1; ver info.version). Dono: Squad Núcleo.
 # Consumidores: Squad Experiência (web/cliente_api.py) e Squad IA (serviço de chat).
 #
 # Regra de mudança (docs/03-git-e-coordenacao.md §5):
@@ -17,6 +17,8 @@
 #     precisa cumprir. Cada caso fica registrado no CHANGELOG.
 #   - Correção só de texto (descrição, tabela de perfis) sem mudar schema nem rota sobe o PATCH
 #     (1.4.1, #132): quem consome valida pelo schema, que não muda.
+#   - `type` novo de Problema num status que a operação JÁ documenta é compatível e sobe o MINOR
+#     (1.5.0, #115): quem trata pelo status continua certo; quem lê o `type` ganha detalhe.
 #
 # Convenções:
 #   - Identificadores em português sem acento (domínio: solicitacao, minuta, protocolo...).
@@ -33,7 +35,7 @@
 openapi: 3.1.0
 info:
   title: API Assistente Inteligente SEPLAG-MT
-  version: 1.4.1
+  version: 1.5.0
   summary: Contrato v1 entre a API (Squad Núcleo), a web (Squad Experiência) e a IA (Squad IA).
   description: |
     Protótipo acadêmico (projeto final FIC Dev IA). **Não é canal oficial da SEPLAG-MT.**
@@ -137,6 +139,18 @@ info:
         `tokens_saida`, `custo_usd`, `latencia_ms`) são obrigatórios e podem vir `null`. Mesma regra
         de `audit.chamada_llm` e do `RegistroExecucao` do cliente LLM. O cliente mostra
         "desconhecido" e nunca soma `null` como 0.
+    12. **Código esgotado (1.5.0, #115, RF14/RF15):** em `auth_confirmar_email`, `auth_verificar_2fa`
+        e `auth_redefinir_senha` o 401 tem dois `type` (resposta `NaoAutenticadoCodigo`):
+        `.../nao-autenticado` (código errado e ainda há tentativa; desafio desconhecido, de outra
+        finalidade ou já usado) e `.../codigo-esgotado` (desafio vencido, 10 min, ou com 5
+        tentativas erradas, inclusive a 5ª: o certo também não vale mais). O status continua 401
+        para não quebrar quem trata pelo status. Esgotado por tentativas dentro dos 10 min:
+        `POST /v1/auth/codigo/reenvio` manda outro código e zera as tentativas. Vencido: o reenvio
+        não renova (regra da 1.0); a pessoa recomeça a etapa (cadastro de novo com o mesmo e-mail,
+        login ou novo pedido de recuperação). A web distingue os dois pelo `expira_em` do
+        `DesafioCodigo`. Nenhuma das duas formas de 401 revela se a conta existe: o desafio
+        fictício (cadastro de conta já existente, recuperação de conta inexistente) conta
+        tentativas, vence, é renovado no reenvio e esgota como o real.
   contact:
     name: Squad Núcleo (issue com label contrato)
   license:
@@ -257,6 +271,18 @@ paths:
       tags: [auth]
       operationId: auth_confirmar_email
       summary: Confirma o e-mail com o código de 6 dígitos e ativa a conta
+      description: |
+        Código de 6 dígitos, validade de 10 min, 5 tentativas, uso único (RF13, RNF-SEG-03).
+        401 com dois `type` (1.5.0, #115; resposta `NaoAutenticadoCodigo`):
+        - `.../nao-autenticado`: código errado (ainda há tentativa), desafio desconhecido ou já usado.
+          A web diz "código incorreto" e deixa tentar de novo.
+        - `.../codigo-esgotado`: desafio vencido ou com 5 tentativas erradas (a 5ª já responde
+          assim). Se ainda está nos 10 min, a web oferece `POST /v1/auth/codigo/reenvio` (novo
+          código, tentativas zeradas); se venceu, o reenvio não renova e a pessoa refaz o cadastro
+          com o mesmo e-mail, que manda um código novo para a conta pendente.
+        O `desafio_id` do cadastro de CPF ou e-mail já existente é fictício e responde exatamente
+        igual (errado → `nao-autenticado`; 5 erros ou vencido → `codigo-esgotado`): a resposta
+        nunca revela se a conta existe.
       security: []
       x-permissao: publico
       parameters:
@@ -269,7 +295,7 @@ paths:
       responses:
         "204": {description: Conta ativada.}
         "400": {$ref: "#/components/responses/RequisicaoInvalida"}
-        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "401": {$ref: "#/components/responses/NaoAutenticadoCodigo"}
         "422": {$ref: "#/components/responses/ErroValidacao"}
         "429": {$ref: "#/components/responses/MuitasRequisicoes"}
         "503": {$ref: "#/components/responses/ServicoIndisponivel"}
@@ -351,6 +377,12 @@ paths:
         Código de 6 dígitos, validade de 10 min, 5 tentativas, uso único (RF14, RNF-SEG-03).
         Logo depois de receber os tokens, a web chama `GET /v1/auth/eu` para ler
         `aceites_pendentes`; ausência do campo equivale a `[]`.
+        401 com dois `type` (1.5.0, #115; resposta `NaoAutenticadoCodigo`): `.../nao-autenticado`
+        para código errado com tentativa sobrando (ou desafio desconhecido ou já usado) e
+        `.../codigo-esgotado` para desafio vencido ou com 5 tentativas erradas (a 5ª já responde
+        assim). No esgotado, a web oferece o reenvio dentro dos 10 min e, se venceu, volta ao
+        login. Mesma regra de
+        `auth_confirmar_email` (implementação na F3, #36).
       security: []
       x-permissao: publico
       parameters:
@@ -367,7 +399,7 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Tokens"}
         "400": {$ref: "#/components/responses/RequisicaoInvalida"}
-        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "401": {$ref: "#/components/responses/NaoAutenticadoCodigo"}
         "422": {$ref: "#/components/responses/ErroValidacao"}
         "429": {$ref: "#/components/responses/MuitasRequisicoes"}
         "503": {$ref: "#/components/responses/ServicoIndisponivel"}
@@ -473,6 +505,16 @@ paths:
       tags: [auth]
       operationId: auth_redefinir_senha
       summary: Define nova senha forte com o código; invalida todas as sessões (RF15)
+      description: |
+        Código de 6 dígitos, validade de 10 min, 5 tentativas, uso único (RF15, RNF-SEG-03).
+        401 com dois `type` (1.5.0, #115; resposta `NaoAutenticadoCodigo`): `.../nao-autenticado`
+        para código errado com tentativa sobrando (ou desafio desconhecido ou já usado) e
+        `.../codigo-esgotado` para desafio vencido ou com 5 tentativas erradas (a 5ª já responde
+        assim); a web oferece o reenvio dentro dos 10 min e, se venceu, um novo pedido de
+        recuperação. O `desafio_id` de
+        `auth_iniciar_recuperacao_senha` para conta inexistente é fictício e responde exatamente
+        igual ao real: nunca uma terceira forma, então a resposta não revela se a conta existe.
+        A senha só é validada (422) depois do código certo. Implementação na F3 (#36).
       security: []
       x-permissao: publico
       parameters:
@@ -491,7 +533,7 @@ paths:
       responses:
         "204": {description: Senha alterada; todas as sessões foram revogadas.}
         "400": {$ref: "#/components/responses/RequisicaoInvalida"}
-        "401": {$ref: "#/components/responses/NaoAutenticado"}
+        "401": {$ref: "#/components/responses/NaoAutenticadoCodigo"}
         "422": {$ref: "#/components/responses/ErroValidacao"}
         "429": {$ref: "#/components/responses/MuitasRequisicoes"}
         "503": {$ref: "#/components/responses/ServicoIndisponivel"}
@@ -3203,6 +3245,40 @@ components:
             status: 401
             detail: Sessão expirada. Entre novamente.
             correlation_id: 0b8f3c2e-5d1a-4c6b-9e7f-112233445566
+    NaoAutenticadoCodigo:
+      description: |
+        401 das operações que validam um código de 6 dígitos (`auth_confirmar_email`,
+        `auth_verificar_2fa`, `auth_redefinir_senha`; 1.5.0, #115). Dois `type`:
+        - `.../nao-autenticado`: código errado e ainda há tentativa; desafio desconhecido, de outra
+          finalidade ou já usado. Mensagem genérica.
+        - `.../codigo-esgotado` (schema `ProblemaCodigoEsgotado`): desafio vencido (10 min) ou com
+          5 tentativas erradas, contando a 5ª. Nem o código certo vale mais. Dentro dos 10 min, o
+          reenvio manda outro código; vencido, a pessoa recomeça a etapa (o reenvio não renova).
+        Continua 401 de propósito: quem trata só o status segue funcionando. Desafio real e
+        fictício (conta inexistente ou já cadastrada) respondem com as mesmas duas formas, nas
+        mesmas condições: a resposta não revela se a conta existe. Não há contador de tentativas
+        restantes na resposta.
+      headers:
+        X-Correlation-ID: {$ref: "#/components/headers/XCorrelationID"}
+        WWW-Authenticate: {schema: {type: string}}
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problema"}
+          examples:
+            codigo_incorreto:
+              value:
+                type: https://seplag-ia.exemplo.gov.br/problemas/nao-autenticado
+                title: Não autenticado
+                status: 401
+                detail: Código inválido ou expirado. Peça um novo código.
+                correlation_id: 0b8f3c2e-5d1a-4c6b-9e7f-112233445566
+            codigo_esgotado:
+              value:
+                type: https://seplag-ia.exemplo.gov.br/problemas/codigo-esgotado
+                title: Código esgotado ou vencido
+                status: 401
+                detail: Este código não vale mais (venceu ou teve 5 tentativas erradas). Peça um novo código.
+                correlation_id: 0b8f3c2e-5d1a-4c6b-9e7f-112233445566
     Proibido:
       description: Autenticado sem a permissão exigida (`x-permissao`), barrado pela segregação de funções ou com aceite de termos pendente.
       headers:
@@ -3335,7 +3411,13 @@ components:
       description: Detalhe de problema (RFC 7807 / RFC 9457) com extensões do projeto.
       required: [type, title, status, correlation_id]
       properties:
-        type: {type: string, format: uri, description: "URI do tipo do problema (ex.: .../problemas/transicao-invalida)."}
+        type:
+          type: string
+          format: uri
+          description: |
+            URI do tipo do problema (ex.: .../problemas/transicao-invalida). Lista aberta: um `type`
+            novo num status já documentado é mudança compatível (1.5.0); o cliente que não conhece
+            o `type` trata pelo `status`.
         title: {type: string}
         status: {type: integer, minimum: 400, maximum: 599}
         detail: {type: string, description: Mensagem acionável em linguagem simples (sem dado pessoal).}
@@ -3365,6 +3447,20 @@ components:
           minimum: 1
           description: Versão atual do recurso no 409 `.../versao-desatualizada` (1.3.0, #84 L20).
       additionalProperties: true
+    ProblemaCodigoEsgotado:
+      description: |
+        Problema do desafio de código esgotado (5 tentativas erradas) ou vencido (10 min), 401 de
+        `auth_confirmar_email`, `auth_verificar_2fa` e `auth_redefinir_senha` (1.5.0, #115). A ação
+        da pessoa é conseguir um código novo (reenvio dentro dos 10 min ou recomeçar a etapa). Vale
+        igual para desafio real e fictício (não revela conta).
+      allOf:
+        - $ref: "#/components/schemas/Problema"
+        - type: object
+          required: [type, status]
+          properties:
+            type: {const: "https://seplag-ia.exemplo.gov.br/problemas/codigo-esgotado"}
+            title: {const: "Código esgotado ou vencido"}
+            status: {const: 401}
 
     # ------------------------------------------------ comuns
     Paginacao:
