@@ -70,3 +70,4 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · Versiona
 
 ### Corrigido
 - Testes passam no Windows sem WSL: leitura e escrita de texto sempre com `encoding="utf-8"`, garantido por `tests/unit/test_encoding_explicito.py` (#102, #116).
+- Contrato v1 das ferramentas do agente e dos serviços de IA (`docs/ia/ferramentas.md`, label `contrato`): entrada, saída, erros e regras de segurança das ferramentas T1–T12; contexto de execução injetado (o LLM nunca escolhe usuário nem protocolo); códigos de erro comuns e a reação do chat e do Workflow a cada um; serviço de chat com a sequência de eventos do OpenAPI, memória, política de "não encontrei" e divisão de responsabilidades com a API; Workflow `ProcessarSolicitacao` com etapas, checkpoints, retomada e retentativas; serviço de relatório; divergências entre as fontes e perguntas ao Núcleo (#15).
