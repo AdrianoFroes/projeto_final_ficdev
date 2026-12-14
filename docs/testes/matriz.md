@@ -33,6 +33,33 @@ Evidências completas: [`docs/evidencias/F0/09-esqueleto-api.md`](../evidencias/
 | Entrada Vercel `api/index.py` | testes + instalação limpa e sem pacote | Passou (versão `desconhecida` sem metadados, risco B1) | 2026-12-12 |
 | DoD: ruff, segredos, pytest, cobertura >= 80% | 115 testes; api+core 98% | Passou | 2026-12-12 |
 
+## Issues #11 e #81: migrações base (Fase F0)
+
+Todos os testes estão em `tests/integration/test_migracoes_base.py` e rodam num banco descartável.
+
+| Critério de aceite | Teste / evidência | Resultado | Data |
+|---|---|---|---|
+| 8 schemas criados | `test_schemas_existem` | Passou | 2026-12-12 |
+| Tabelas do ER do §15, com `COMMENT ON` em todas as tabelas e colunas | `test_tabelas_do_modelo_existem`, `test_toda_tabela_e_coluna_tem_comentario` | Passou | 2026-12-12 |
+| `transicao_permitida` com 18 pares + trigger | `test_transicoes_iguais_ao_diagrama`, `test_trigger_aceita_so_as_transicoes_da_tabela` (110 pares), `test_historico_recusa_transicao_invalida` | Passou | 2026-12-12 |
+| Protocolo sequencial por ano, sem colisão | `test_protocolo_*` (inclui 4 conexões simultâneas e virada de ano em Cuiabá) | Passou | 2026-12-12 |
+| `audit.evento` append-only com cadeia de hash | `test_auditoria_so_aceita_insercao`, `test_evento_inconsistente_e_recusado`, `test_cadeia_*`, `test_adulteracao_e_detectada` | Passou | 2026-12-12 |
+| Permissões iguais à matriz do `docs/01` §5 e ao contrato (#81) | `test_permissoes_iguais_a_matriz_dos_requisitos` | Passou | 2026-12-12 |
+| Papel da aplicação só insere e lê `audit.evento` e não desliga triggers (revisão do PR #86) | `test_papel_da_aplicacao_so_insere_e_le_a_auditoria`, `test_direitos_do_papel_da_aplicacao`, `test_fluxo_da_solicitacao_com_o_papel_da_aplicacao`, `test_exclusao_de_conversa_e_anexo_com_o_papel_da_aplicacao`, `test_aprovacao_do_relatorio_com_o_papel_da_aplicacao` | Passou | 2026-12-12 |
+| Catálogo de permissões do banco igual ao contrato (revisão do PR #86) | `test_catalogo_de_permissoes_igual_ao_contrato` | Passou | 2026-12-12 |
+| Transições do relatório gerencial iguais às do domínio (revisão do PR #86) | `test_relatorio_segue_as_transicoes_do_dominio`, `test_relatorio_comeca_aguardando_revisao_e_tem_versao` | Passou | 2026-12-12 |
+| Hash da auditoria não depende do fuso da sessão (revisão do PR #86) | `test_horario_sem_fuso_no_canonico_e_lido_em_utc`, `test_cadeia_de_hash_integra_em_qualquer_fuso` | Passou | 2026-12-12 |
+| Todo texto livre do usuário e da complementação só em colunas cifradas (revisão do PR #86) | `test_texto_livre_so_existe_cifrado` (8 colunas) | Passou | 2026-12-13 |
+| Resposta gravada não muda sem nova revisão, nem pela aplicação nem pelo dono (revisão do PR #86) | `test_resposta_aprovada_nao_muda_sem_nova_revisao`, `test_versao_da_resposta_so_e_aprovada_depois_da_revisao`, `test_anonimizacao_da_resposta_e_so_do_dono` | Passou | 2026-12-13 |
+| Dono, data e chave da solicitação não mudam; a aplicação só altera as colunas previstas (revisão do PR #86) | `test_identificacao_da_solicitacao_nao_muda`, `test_colunas_que_a_aplicacao_pode_alterar`, `test_mensagem_e_citacao_so_mudam_nas_colunas_previstas` | Passou | 2026-12-13 |
+| Original do acervo não é apagado, nem quando é igual a um anexo (revisão do PR #86) | `test_aplicacao_apaga_o_anexo_mas_nao_o_mesmo_arquivo_do_acervo` | Passou | 2026-12-13 |
+| Valores iguais aos do contrato (1.3.0 a 1.4.1); erro da execução só com código (revisão do PR #86) | `test_execucoes_do_agente_aceitam_os_valores_do_contrato`, `test_codigo_por_email_aceita_as_finalidades_do_dominio`, `test_erro_da_execucao_so_aceita_codigo`, `test_aviso_so_guarda_o_codigo_do_erro_de_email` | Passou | 2026-12-13 |
+| Relatório aprovado não muda de conteúdo nem ganha versão, também com gravação simultânea (revisão do PR #86) | `test_relatorio_so_muda_de_conteudo_com_nova_revisao`, `test_relatorio_sem_texto_nao_e_aprovado`, `test_aprovacao_espera_a_versao_que_esta_sendo_gravada` | Passou | 2026-12-13 |
+| Reabertura e pedidos de complementação (revisão do PR #86) | `test_reabertura_aponta_para_a_solicitacao_de_origem`, `test_pedidos_de_complementacao_ficam_todos_registrados` | Passou | 2026-12-13 |
+| Sequência de protocolos fechada para a aplicação (revisão do PR #86) | `test_aplicacao_nao_mexe_na_sequencia_de_protocolos` | Passou | 2026-12-13 |
+| Desafio de código fictício, sem destinatário e sempre declarado (#143) | `test_desafio_ficticio_nao_tem_destinatario` | Passou | 2026-12-13 |
+| Seeds idempotentes e `migrate.py` limpo duas vezes (#81) | `test_seeds_sao_idempotentes`; `test_aplica_migracoes_do_repositorio_duas_vezes` (`test_migrate_banco.py`) | Passou | 2026-12-12 |
+
 ## Issue #12: catálogo de serviços v1 (Fase F0)
 
 Todos os testes estão em `tests/unit/test_catalogo_servicos.py`.
