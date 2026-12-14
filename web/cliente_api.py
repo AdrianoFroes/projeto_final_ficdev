@@ -1440,21 +1440,21 @@ class ClienteMock:
             {"situacao": situacao, "quando": quando, "descricao_publica": texto}
         )
 
-    def _idempotente(self, chave: str, corpo: Mapping[str, Any]) -> str | None:
+    def _idempotente(self, perfil: str, chave: str, corpo: Mapping[str, Any]) -> str | None:
         """Protocolo já criado com esta chave e este corpo; mesma chave com outro corpo → 409."""
         if not 16 <= len(chave or "") <= 64:
             raise self._erro(400, "requisicao-invalida", "Requisição inválida", "Idempotency-Key inválida.")
         resumo_corpo = _resumo(json.dumps(corpo, sort_keys=True, ensure_ascii=False))
-        anterior = self._secao("idempotencia").get(chave)
+        anterior = self._secao("idempotencia").get(f"{perfil}:{chave}")  # chave vale por usuário
         if anterior is None:
             return None
         if anterior["corpo"] != resumo_corpo:
             raise self._erro(409, "conflito", "Conflito", "Esta chave já foi usada com outro pedido.")
         return anterior["protocolo"]
 
-    def _lembrar(self, chave: str, corpo: Mapping[str, Any], protocolo: str) -> None:
+    def _lembrar(self, perfil: str, chave: str, corpo: Mapping[str, Any], protocolo: str) -> None:
         resumo_corpo = _resumo(json.dumps(corpo, sort_keys=True, ensure_ascii=False))
-        self._secao("idempotencia")[chave] = {"corpo": resumo_corpo, "protocolo": protocolo}
+        self._secao("idempotencia")[f"{perfil}:{chave}"] = {"corpo": resumo_corpo, "protocolo": protocolo}
 
     def solicitacoes_listar_minhas(
         self, situacoes: list[str] | None = None, pagina: int = 1, por_pagina: int = 20
@@ -1476,7 +1476,7 @@ class ClienteMock:
         """Valida como a API (descrição de 20 a 5000, anexos próprios e livres, reabertura) e cria
         a solicitação em `recebida`. Mesma chave e mesmo corpo devolvem a mesma solicitação."""
         perfil = self._perfil()
-        anterior = self._idempotente(chave_idempotencia, entrada)
+        anterior = self._idempotente(perfil, chave_idempotencia, entrada)
         if anterior:
             return copy.deepcopy(self._achar_solicitacao(perfil, anterior))  # type: ignore[return-value]
         descricao = entrada.get("descricao") or ""
@@ -1515,7 +1515,7 @@ class ClienteMock:
             "resposta": None,
         }
         self._solicitacoes(perfil).append(nova)
-        self._lembrar(chave_idempotencia, entrada, protocolo)
+        self._lembrar(perfil, chave_idempotencia, entrada, protocolo)
         return copy.deepcopy(nova)  # type: ignore[return-value]
 
     def solicitacoes_obter(self, protocolo: str) -> SolicitacaoDetalhe:
@@ -1528,7 +1528,7 @@ class ClienteMock:
         """`aguardando_complementacao` → `em_processamento`; fora dela, 409 com `situacao_atual`."""
         perfil = self._perfil()
         solicitacao = self._achar_solicitacao(perfil, protocolo)
-        if self._idempotente(chave_idempotencia, {"protocolo": protocolo, **entrada}):
+        if self._idempotente(perfil, chave_idempotencia, {"protocolo": protocolo, **entrada}):
             return copy.deepcopy(solicitacao)  # type: ignore[return-value]
         if solicitacao["situacao"] != "aguardando_complementacao":
             erro = self._erro(
@@ -1547,7 +1547,7 @@ class ClienteMock:
         solicitacao["campos"] = {**solicitacao.get("campos", {}), **(entrada.get("campos") or {})}
         solicitacao.update(pendencias=[], mensagem_complementacao=None, prazo=None)
         self._evento(solicitacao, "em_processamento", "Recebemos sua complementação.")
-        self._lembrar(chave_idempotencia, {"protocolo": protocolo, **entrada}, protocolo)
+        self._lembrar(perfil, chave_idempotencia, {"protocolo": protocolo, **entrada}, protocolo)
         return copy.deepcopy(solicitacao)  # type: ignore[return-value]
 
     def solicitacoes_cancelar(self, protocolo: str, motivo: str | None = None) -> SolicitacaoDetalhe:

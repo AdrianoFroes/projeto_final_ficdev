@@ -839,3 +839,11 @@ def test_http_recusa_protocolo_fora_do_formato_sem_chamar_a_api(protocolo):
 def test_409_em_andamento_pede_para_esperar():
     erro = ErroApi(409, type=f"{PREFIXO}em-andamento", retry_after=2)
     assert erro.mensagem_amigavel == "Ainda estamos registrando. Não feche esta página."
+
+
+def test_mock_idempotencia_separada_por_perfil():
+    estado: dict = {}
+    corpo = {"servico": "SEP07", "descricao": "Pedido fictício com mais de vinte letras."}
+    do_cidadao = cliente_mock("solicitante", estado).solicitacoes_criar(corpo, CHAVE_IDEMPOTENCIA)
+    do_gestor = cliente_mock("gestor", estado).solicitacoes_criar(corpo, CHAVE_IDEMPOTENCIA)
+    assert do_cidadao["protocolo"] != do_gestor["protocolo"]
