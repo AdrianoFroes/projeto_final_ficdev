@@ -15,6 +15,11 @@ from typing import Literal
 
 PUBLICO = "publico"
 SECOES: tuple[str, ...] = ("Atendimento", "Equipe SEPLAG", "Gestão", "Conta")
+# Para quem é da equipe, o trabalho vem primeiro e o uso pessoal desce com outro nome (#124). O uso
+# pessoal continua para todos os perfis (docs/01 §5: chat e próprias solicitações para todos).
+SECOES_EQUIPE: tuple[str, ...] = ("Equipe SEPLAG", "Gestão")
+ORDEM_EQUIPE: tuple[str, ...] = ("Equipe SEPLAG", "Gestão", "Atendimento", "Conta")
+ROTULO_ATENDIMENTO_EQUIPE = "Meus atendimentos"
 NOME_PRODUTO = "Assistente SEPLAG-MT"
 
 Acesso = Literal["permitido", "precisa_entrar", "sem_permissao", "ja_conectado"]
@@ -91,7 +96,7 @@ PAGINAS: tuple[DefinicaoPagina, ...] = (
     # Depois do login (fluxos §3.2), na ordem do menu
     DefinicaoPagina(
         "paginas/cidadao_assistente.py",
-        "Assistente",
+        "Assistente virtual",
         _icone("chat"),
         "chat:usar",
         "assistente",
@@ -115,7 +120,7 @@ PAGINAS: tuple[DefinicaoPagina, ...] = (
     ),
     DefinicaoPagina(
         "paginas/equipe_fila.py",
-        "Fila de solicitações",
+        "Fila de atendimento",
         _icone("list_alt"),
         "fila:ver",
         "fila",
@@ -123,15 +128,16 @@ PAGINAS: tuple[DefinicaoPagina, ...] = (
     ),
     DefinicaoPagina(
         "paginas/equipe_painel.py",
-        "Painel de indicadores",
+        "Dashboard",
         _icone("monitoring"),
         "dashboard:ver",
         "painel",
         secao="Equipe SEPLAG",
+        # Só na gestão: atendente e revisor não têm `dashboard:ver` (docs/01 §5, #132).
     ),
     DefinicaoPagina(
         "paginas/equipe_relatorio.py",
-        "Relatório gerencial",
+        "Relatórios gerenciais",
         _icone("summarize"),
         "relatorio:gerar",
         "relatorio",
@@ -209,17 +215,24 @@ def acesso(pagina: DefinicaoPagina, permissoes: Collection[str] | None) -> Acess
 
 
 def menu(permissoes: Collection[str] | None) -> dict[str, list[DefinicaoPagina]]:
-    """Seções e páginas do menu, na ordem do D5. Sem login: uma seção "" com o menu público.
+    """Seções e páginas do menu. Sem login: uma seção "" com o menu público.
+
+    Cidadão: Atendimento e Conta (D5). Equipe: Equipe SEPLAG e Gestão primeiro, depois
+    "Meus atendimentos" (o Atendimento de uso pessoal) e Conta (decisão da Maria Luiza, #124).
 
     A Ajuda não entra aqui: ela é o item (5) da barra lateral, junto da acessibilidade.
     """
     if permissoes is None:
         return {"": [p for p in PAGINAS if p.menu_publico]}
+    visiveis_por_secao = {
+        secao: [p for p in PAGINAS if p.secao == secao and pode_ver(p, permissoes)] for secao in SECOES
+    }
+    equipe = any(visiveis_por_secao[s] for s in SECOES_EQUIPE)
     secoes: dict[str, list[DefinicaoPagina]] = {}
-    for secao in SECOES:
-        visiveis = [p for p in PAGINAS if p.secao == secao and pode_ver(p, permissoes)]
-        if visiveis:
-            secoes[secao] = visiveis
+    for secao in ORDEM_EQUIPE if equipe else SECOES:
+        if visiveis_por_secao[secao]:
+            rotulo = ROTULO_ATENDIMENTO_EQUIPE if equipe and secao == "Atendimento" else secao
+            secoes[rotulo] = visiveis_por_secao[secao]
     return secoes
 
 

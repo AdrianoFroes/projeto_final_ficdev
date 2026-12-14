@@ -14,8 +14,19 @@ API_URL=http://localhost:8000 streamlit run web/Inicio.py
 
 No Windows (PowerShell): `$env:MOCK="1"; streamlit run web/Inicio.py`.
 
-Com `MOCK=1`, a página **Entrar** mostra o atalho de teste **"Entrar como (MOCK)"** com os 7 perfis
-(docs/01 §5). Ele só aparece com `MOCK=1` e a barra lateral avisa que o modo de teste está ligado.
+Com `MOCK=1`, dá para **entrar sozinho** com um dos 7 perfis (docs/01 §5) pela variável
+`MOCK_ENTRAR_COMO`. Use uma das 3 visões da demonstração (`cidadao`, `analista`, `gestor`) ou o nome
+de um papel do contrato (`solicitante`, `atendente`, `revisor`, `gestor`, `curador_acervo`, `auditor`, `admin`):
+
+```bash
+MOCK=1 MOCK_ENTRAR_COMO=analista streamlit run web/Inicio.py
+```
+
+Na interface, atendente e revisor aparecem como **Analista** (as 3 visões do protótipo e do PDF:
+Cidadão, Analista e Gestor). Os papéis e as permissões da API continuam os de docs/01 §5.
+
+A entrada automática acontece uma vez por sessão do navegador ("Sair da conta" continua funcionando) e
+só existe no MOCK, que é recusado com `AMBIENTE=producao`. O rodapé avisa que o modo de teste está ligado.
 
 Com `MOCK=1`, o cadastro, o login com código, a recuperação de senha e o aceite dos termos também
 funcionam de ponta a ponta, com dados FICTÍCIOS definidos no `ClienteMock` (`web/cliente_api.py`):

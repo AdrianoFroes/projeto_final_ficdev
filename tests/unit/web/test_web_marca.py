@@ -1,15 +1,17 @@
-"""Marca (#121): logo SEPLAG + Governo de MT sempre com a faixa de protótipo, cores do manual."""
+"""Marca e moldura (#121, #124): cabeçalho com a logo negativa, aviso único no rodapé, cores do protótipo."""
 
 from pathlib import Path
 
 import pytest
+from cliente_api import ClienteMock
 from componentes.marca import (
+    ALTURA_LOGO_CABECALHO_PX,
     CAMINHO_LOGO,
-    LARGURA_LOGO_PX,
+    CAMINHO_LOGO_NEGATIVA,
     LARGURA_MINIMA_MANUAL_PX,
     TEXTO_ALT_LOGO,
-    html_faixa_prototipo,
-    html_logo,
+    html_cabecalho,
+    largura_logo_cabecalho_px,
 )
 from componentes.visual import TEXTO_AVISO_PROTOTIPO
 from estilo.css import montar_css
@@ -18,37 +20,7 @@ from estilo.tokens import FONTE, NORMAL
 from streamlit.testing.v1 import AppTest
 
 INICIO = str(Path(__file__).resolve().parents[3] / "web" / "Inicio.py")
-
-
-def test_logo_existe_e_e_png():
-    assert CAMINHO_LOGO.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
-
-
-def test_logo_tem_texto_alternativo_e_nao_distorce():
-    html = html_logo()
-    assert 'alt="SEPLAG' in html and "Governo de Mato Grosso" in TEXTO_ALT_LOGO
-    assert f'width="{LARGURA_LOGO_PX}"' in html and "height:auto" in html
-    assert "data:image/png;base64," in html  # sem pedido a servidor externo
-    assert LARGURA_LOGO_PX >= LARGURA_MINIMA_MANUAL_PX
-
-
-def test_faixa_tem_texto_do_aviso_e_papel_de_nota():
-    html = html_faixa_prototipo()
-    assert 'role="note"' in html
-    assert "não é canal oficial" in TEXTO_AVISO_PROTOTIPO
-    assert TEXTO_AVISO_PROTOTIPO in html
-
-
-def test_primaria_e_o_azul_do_manual():
-    assert NORMAL["primaria"] == "#232C77"
-    assert FONTE.startswith("Calibri")
-
-
-def test_css_tem_marca_e_faixa_nas_duas_camadas():
-    css = montar_css(PreferenciasAcessibilidade(alto_contraste=True))
-    assert css.count(".sx-faixa-prototipo") >= 2
-    assert css.count(".sx-marca") >= 2
-    assert "--sx-fonte:Calibri" in css
+PNG = b"\x89PNG\r\n\x1a\n"
 
 
 @pytest.fixture
@@ -61,24 +33,63 @@ def _htmls(bloco) -> list[str]:
     return [e.proto.body for e in bloco.get("html")]
 
 
-def test_app_mostra_logo_com_faixa_na_barra_e_faixa_no_topo(_mock):
+def test_logos_existem_e_sao_png():
+    assert CAMINHO_LOGO.read_bytes()[:8] == PNG
+    assert CAMINHO_LOGO_NEGATIVA.read_bytes()[:8] == PNG
+
+
+def test_cabecalho_tem_logo_negativa_com_texto_alternativo_sem_distorcer():
+    html = html_cabecalho()
+    assert html.startswith('<header class="sx-cabecalho">')
+    assert 'alt="SEPLAG' in html and "Governo de Mato Grosso" in TEXTO_ALT_LOGO
+    assert f'height="{ALTURA_LOGO_CABECALHO_PX}"' in html and "width:auto" in html
+    assert "data:image/png;base64," in html  # sem pedido a servidor externo
+    assert largura_logo_cabecalho_px() >= LARGURA_MINIMA_MANUAL_PX
+
+
+def test_aviso_de_prototipo_tem_o_texto_da_adr_008():
+    assert TEXTO_AVISO_PROTOTIPO == ("Atenção: Protótipo acadêmico — não é canal oficial da SEPLAG-MT.")
+
+
+def test_logo_nunca_aparece_sem_o_selo_de_prototipo():
+    """ADR-008: falha se a logo for desenhada sem a faixa de protótipo no mesmo cabeçalho."""
+    html = html_cabecalho()
+    assert html.count("<img") == 1
+    selo = f'<span class="sx-selo-prototipo" role="note">{TEXTO_AVISO_PROTOTIPO}</span>'
+    assert selo in html
+    assert html.index("<img") < html.index(selo) < html.index("</header>")
+
+
+def test_cores_e_fonte_do_prototipo():
+    assert NORMAL["primaria"] == "#293273"
+    assert NORMAL["menu_fundo"] == NORMAL["primaria"]
+    assert FONTE.startswith("Segoe UI")
+
+
+def test_css_tem_cabecalho_menu_e_rodape():
+    css = montar_css(PreferenciasAcessibilidade(alto_contraste=True))
+    for seletor in (
+        ".sx-cabecalho",
+        ".sx-selo-prototipo",
+        ".st-key-sx_cabecalho_acoes",
+        ".st-key-sx_rodape",
+        ".st-key-sx_menu_atual",
+    ):
+        assert seletor in css
+    assert "--sx-fonte:Segoe UI" in css
+
+
+def test_sem_login_cabecalho_com_selo_e_aviso_no_rodape(_mock):
     at = AppTest.from_file(INICIO, default_timeout=10).run()
     assert not at.exception
-    barra = _htmls(at.sidebar)
-    assert 'class="sx-marca"' in barra[0]
-    assert "sx-faixa-prototipo" in barra[1]  # a logo nunca aparece sem o aviso logo abaixo
-    assert any("sx-faixa-prototipo" in h for h in _htmls(at.main))
+    cabecalhos = [h for h in _htmls(at.main) if h.startswith('<header class="sx-cabecalho">')]
+    assert len(cabecalhos) == 1 and TEXTO_AVISO_PROTOTIPO in cabecalhos[0]  # topo (ADR-008)
+    assert len(at.sidebar) == 0  # sem menu lateral antes do login
+    avisos = [c.value for c in at.caption if TEXTO_AVISO_PROTOTIPO in c.value]
+    assert len(avisos) == 1
 
 
-def test_logo_fica_sobre_branco_no_alto_contraste():
-    css = montar_css(PreferenciasAcessibilidade(alto_contraste=True))
-    camada = css[css.rindex(".sx-marca") :]
-    assert "background: #ffffff !important" in camada
-
-
-def test_s07_aceite_pendente_mantem_logo_e_faixa(_mock):
-    from cliente_api import ClienteMock
-
+def test_aceite_pendente_mostra_cabecalho_e_menu_vazio(_mock):
     at = AppTest.from_file(INICIO, default_timeout=10)
     tokens = ClienteMock.entrar_como("solicitante")
     usuario = ClienteMock(tokens).auth_eu()
@@ -87,5 +98,6 @@ def test_s07_aceite_pendente_mantem_logo_e_faixa(_mock):
     at.session_state["sessao_usuario"] = usuario
     at.run()
     assert not at.exception
-    barra = _htmls(at.sidebar)
-    assert 'class="sx-marca"' in barra[0] and "sx-faixa-prototipo" in barra[1]
+    assert any(h.startswith('<header class="sx-cabecalho">') for h in _htmls(at.main))
+    assert [p.value for p in at.sidebar.page_link] == []
+    assert at.button(key="botao_sair").label == "Sair da conta"

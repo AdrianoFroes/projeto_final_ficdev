@@ -13,6 +13,7 @@ import httpx
 import pytest
 from cliente_api import ClienteMock, ErroApi
 from componentes import codigo as modulo_codigo
+from componentes.layout import ABAS_PORTAL, ROTULO_ACESSAR
 from streamlit.testing.v1 import AppTest
 
 INICIO = str(Path(__file__).resolve().parents[3] / "web" / "Inicio.py")
@@ -94,21 +95,19 @@ def indice(at: AppTest, tipo: str, condicao) -> int:
 
 # ------------------------------------------------------------------ S01 Boas-vindas
 def test_s01_cartoes_sem_geral_e_sem_markdown_com_dado_da_api():
+    # Protótipo (#124): o cartão é o botão "perguntar" com o nome do serviço; sem descrição nem tipo.
     at = abrir()
     servicos = ClienteMock().listar_servicos()
     tags = [s["tag"] for s in servicos if s["codigo"] != "GERAL"]
+    perguntar = [b for b in at.main.button if b.key and b.key.startswith("bv_perguntar_")]
+    assert [b.label for b in perguntar] == tags  # GERAL não vira cartão
+    assert all(b.help.startswith(f"Perguntar sobre {t}") for b, t in zip(perguntar, tags, strict=True))
     textos = [t.value for t in at.main.text]
-    assert all(tag in textos for tag in tags)
-    assert "Geral" not in textos
-    assert all(s["tipo_atendimento"] in textos for s in servicos if s["codigo"] != "GERAL")
+    assert not any(s["tipo_atendimento"] in textos for s in servicos)
     markdown = " ".join(m.value for m in at.main.markdown)
     assert not any(tag in markdown for tag in tags)
-    rotulos = [b.label for b in at.main.button]
-    assert [r for r in rotulos if r.startswith("Perguntar sobre")] == [f"Perguntar sobre {t}" for t in tags]
-    formais = [s["tag"] for s in servicos if s["aceita_solicitacao_formal"] and s["codigo"] != "GERAL"]
-    assert [r for r in rotulos if r.startswith("Fazer pedido formal")] == [
-        f"Fazer pedido formal: {t}" for t in formais
-    ]
+    # Pedido formal só depois do login, em Nova solicitação (decisão da Maria Luiza, #124).
+    assert not [b for b in at.main.button if b.key and b.key.startswith("bv_pedido_")]
 
 
 def test_s01_textos_fixos_perguntas_pendentes_e_privacidade():
@@ -116,13 +115,14 @@ def test_s01_textos_fixos_perguntas_pendentes_e_privacidade():
     markdown = " ".join(m.value for m in at.main.markdown)
     assert "Responde dúvidas com citação da fonte" in markdown
     assert "Não substitui os canais oficiais" in markdown
-    assert [h.value for h in at.main.header] == ["Serviços", "Perguntas de exemplo", "Sua privacidade"]
-    assert any("perguntas de exemplo vão aparecer aqui" in i.value for i in at.main.info)
+    # Perguntas de exemplo ficam no Assistente (S08, #66), como no protótipo (#124).
+    assert [h.value for h in at.main.header] == ["Serviços", "Sua privacidade"]
     assert any("use só dados fictícios" in m.value for m in at.main.markdown)
     # termos de `GET /v1/termos/vigentes` (MOCK: texto fictício em expansor, sem link inventado)
     assert [e.label for e in at.main.expander] == ["Ler o termo de uso", "Ler a política de privacidade"]
     assert not at.main.get("link_button")
-    assert [p.label for p in at.main.page_link] == ["Criar conta", "Entrar"]
+    moldura = {ROTULO_ACESSAR, *(rotulo for rotulo, _ in ABAS_PORTAL)}  # cabeçalho e abas (#124)
+    assert [p.label for p in at.main.page_link if p.label not in moldura] == []  # entrar só no cabeçalho
 
 
 def test_s01_perguntar_guarda_o_servico_e_leva_para_entrar():
@@ -147,8 +147,7 @@ def test_s01_nome_com_markdown_no_botao_e_escapado(monkeypatch):
 
     monkeypatch.setattr(ClienteMock, "listar_servicos", servicos)
     at = abrir()
-    assert "[Link](http://x)" in [t.value for t in at.main.text]
-    assert at.button(key="bv_perguntar_SEP01").label == "Perguntar sobre \\[Link\\]\\(http\\://x\\)"
+    assert at.button(key="bv_perguntar_SEP01").label == "\\[Link\\]\\(http\\://x\\)"
 
 
 def termos_vigentes(monkeypatch, *itens) -> None:
@@ -191,30 +190,11 @@ def servicos_com(monkeypatch, **extras) -> None:
     monkeypatch.setattr(ClienteMock, "listar_servicos", lambda self: [{**base, **extras}])
 
 
-def test_s01_descricao_do_servico_em_st_text(monkeypatch):
+def test_s01_descricao_do_servico_vai_escapada_na_dica_do_cartao(monkeypatch):
     servicos_com(monkeypatch, descricao="Tire **dúvidas** sobre licenças.")
     at = abrir()
-    assert "Tire **dúvidas** sobre licenças." in [t.value for t in at.main.text]
-
-
-def test_s01_perguntas_de_exemplo_escapadas_guardam_a_intencao(monkeypatch):
-    perguntas = ["![img](http://x/a.png) quais documentos?", "<script>alert(1)</script> prazo?", "$x$ e $y$?"]
-    servicos_com(monkeypatch, perguntas_exemplo=perguntas)
-    at = abrir()
-    assert not any("perguntas de exemplo vão aparecer aqui" in i.value for i in at.main.info)
-    rotulos = [at.button(key=f"bv_exemplo_SEP05_{i}").label for i in range(3)]
-    assert rotulos == [
-        r"\!\[img\]\(http\://x/a\.png\) quais documentos?",
-        r"\<script\>alert\(1\)\</script\> prazo?",
-        r"\$x\$ e \$y\$?",
-    ]
-    at.button(key="bv_exemplo_SEP05_1").click().run()
-    assert titulo(at) == "Entrar"
-    assert at.session_state["intencao_pos_login"] == {
-        "acao": "perguntar",
-        "servico": "SEP05",
-        "pergunta": perguntas[1],
-    }
+    dicas = [b.help for b in at.main.button if b.key and b.key.startswith("bv_perguntar_")]
+    assert any(d.endswith(". Tire \\*\\*dúvidas\\*\\* sobre licenças\\.") for d in dicas)
 
 
 # ------------------------------------------------------------------ S02 Criar conta
@@ -303,7 +283,7 @@ def test_s02_s03_cadastro_completo_e_cpf_nunca_aparece_completo(relogio):
     at.switch_page(ENTRAR).run()
     entrar(at, CPF_NOVO, SENHA)
     confirmar_codigo(at, CODIGO)
-    assert titulo(at) == "Assistente"
+    assert titulo(at) == "Assistente virtual"
     assert at.session_state["sessao_usuario"]["nome_exibicao"] == "Joana"
 
 
@@ -467,7 +447,7 @@ def test_s05_login_com_2fa_leva_a_pagina_inicial():
     ]
     assert at.text_input(key="entrar_codigo").proto.autocomplete == "one-time-code"
     confirmar_codigo(at, "123-456")
-    assert titulo(at) == "Assistente"
+    assert titulo(at) == "Assistente virtual"
     assert at.success[0].value == "Você entrou na sua conta."
     assert at.session_state["sessao_tokens"]["token_type"] == "Bearer"
     assert not any(str(k).startswith("entrar_") for k in at.session_state)  # nada fica para trás
@@ -541,7 +521,7 @@ def test_s04_etapa_concluido_sem_2fa(monkeypatch):
 
     monkeypatch.setattr(ClienteMock, "auth_login", sem_2fa)
     at = entrar(abrir(ENTRAR), EMAIL_MARIA, SENHA)
-    assert titulo(at) == "Assistente"
+    assert titulo(at) == "Assistente virtual"
 
 
 def test_s04_erro_tecnico_com_codigo_para_suporte(monkeypatch):
@@ -584,7 +564,7 @@ def test_s06_recuperar_senha_e_entrar_com_a_nova(relogio):
         "Senha alterada. Por segurança, encerramos todas as suas sessões."
     )
     confirmar_codigo(entrar(at, EMAIL_MARIA, SENHA_NOVA), CODIGO)
-    assert titulo(at) == "Assistente"
+    assert titulo(at) == "Assistente virtual"
 
 
 def test_s06_senha_comum_422_no_campo():
@@ -607,8 +587,8 @@ def entrar_com_aceite_pendente() -> AppTest:
 def test_s07_aceite_pendente_e_o_unico_destino():
     at = entrar_com_aceite_pendente()
     assert titulo(at) == "Termos atualizados"
-    assert [p.value for p in at.sidebar.page_link] == []  # sem sino, sem menu e sem Ajuda
-    assert at.sidebar.button(key="botao_sair").label == "Sair"
+    assert [p.value for p in at.sidebar.page_link] == []  # sem menu e sem Ajuda
+    assert at.main.button(key="botao_sair").label == "Sair da conta"  # no cabeçalho (#124)
     for pagina in ("paginas/cidadao_assistente.py", "paginas/ajuda.py", "paginas/conta_meus_dados.py"):
         at.switch_page(pagina).run()
         assert not at.exception
@@ -632,9 +612,9 @@ def test_s07_botao_ativo_explica_e_aceite_leva_a_pagina_inicial():
     at.checkbox(key="aceite_politica_privacidade").check()
     at.button(key="aceite_enviar").click().run()
     assert not at.exception
-    assert titulo(at) == "Assistente"
+    assert titulo(at) == "Assistente virtual"
     assert at.success[0].value == "Aceite registrado. Você já pode usar o assistente."
-    assert "Assistente" in [p.value for p in at.sidebar.page_link]
+    assert "Assistente virtual" in [p.value for p in at.sidebar.page_link]
 
 
 def test_s07_conflito_409_rele_as_versoes(monkeypatch):
@@ -674,7 +654,7 @@ def test_s07_um_so_documento_pendente_usa_a_versao_vigente_do_outro(monkeypatch)
     at.checkbox(key="aceite_termo_uso").check()
     at.button(key="aceite_enviar").click().run()
     assert enviados == [{"termo_uso_versao": "1.1", "politica_privacidade_versao": "1.1"}]
-    assert titulo(at) == "Assistente"
+    assert titulo(at) == "Assistente virtual"
 
 
 def test_sair_durante_o_aceite_limpa_a_sessao():

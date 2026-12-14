@@ -3,7 +3,7 @@
 from componentes.layout import pagina_em_construcao
 
 pagina_em_construcao(
-    "Assistente",
+    "Assistente virtual",
     "Converse com o assistente sobre os serviços da SEPLAG-MT.",
     issue=66,
 )

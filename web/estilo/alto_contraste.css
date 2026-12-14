@@ -10,7 +10,7 @@
 }
 [data-testid="stSidebar"],
 [data-testid="stSidebar"] > div {
-  background-color: var(--sx-fundo-secundario) !important;
+  background-color: var(--sx-menu-fundo) !important;
   border-right: 2px solid var(--sx-borda) !important;
 }
 .stApp :is(p, li, label, h1, h2, h3, h4, h5, h6, th, td, summary, [data-testid="stMarkdownContainer"]) {
@@ -41,14 +41,4 @@ button[kind="primary"],
 [data-testid="stVerticalBlockBorderWrapper"] {
   border: 2px solid var(--sx-borda) !important;
   background-color: var(--sx-fundo) !important;
-}
-
-/* Faixa de protótipo e logo no alto contraste: borda preta inteira e logo sempre sobre branco. */
-.sx-faixa-prototipo {
-  border: 2px solid var(--sx-borda) !important;
-  border-left-width: 0.375rem !important;
-}
-.sx-marca {
-  background: #ffffff !important;
-  border: 2px solid var(--sx-borda);
 }

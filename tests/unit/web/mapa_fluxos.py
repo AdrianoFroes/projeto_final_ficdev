@@ -1,5 +1,9 @@
 """Tabela esperada de páginas × perfis, copiada À MÃO de docs/ux/fluxos.md §3.2 e D4.
 
+Nomes e ordem do menu da equipe seguem o protótipo aprovado (#124): "Assistente virtual",
+"Fila de atendimento", "Dashboard", "Relatórios gerenciais"; para a equipe, Equipe SEPLAG e Gestão
+vêm antes de "Meus atendimentos".
+
 Não é gerada do código da web, para os testes pegarem qualquer divergência entre o registro de
 páginas (`web/componentes/navegacao.py`) e o documento. Usada por `test_web_navegacao.py` e
 `test_web_app_paginas.py`.
@@ -12,14 +16,14 @@ TODOS = set(PERFIS)
 EQUIPE_FILA = {"atendente", "revisor", "gestor", "auditor", "admin"}
 MAPA_FLUXOS: dict[str, dict[str, set[str]]] = {
     "Atendimento": {
-        "Assistente": TODOS,
+        "Assistente virtual": TODOS,
         "Minhas solicitações": TODOS,
         "Nova solicitação": TODOS,
     },
     "Equipe SEPLAG": {
-        "Fila de solicitações": EQUIPE_FILA,
-        "Painel de indicadores": EQUIPE_FILA,
-        "Relatório gerencial": {"gestor"},
+        "Fila de atendimento": EQUIPE_FILA,
+        "Dashboard": {"gestor", "auditor", "admin"},  # não o Analista (decisão da Maria Luiza, #124)
+        "Relatórios gerenciais": {"gestor"},
     },
     "Gestão": {
         "Acervo": {"curador_acervo", "admin"},
@@ -33,23 +37,28 @@ MAPA_FLUXOS: dict[str, dict[str, set[str]]] = {
 }
 
 PAGINA_INICIAL_D4 = {
-    "solicitante": "Assistente",
-    "atendente": "Fila de solicitações",
-    "revisor": "Fila de solicitações",
-    "gestor": "Fila de solicitações",
+    "solicitante": "Assistente virtual",
+    "atendente": "Fila de atendimento",
+    "revisor": "Fila de atendimento",
+    "gestor": "Fila de atendimento",
     "curador_acervo": "Acervo",
-    "auditor": "Fila de solicitações",
-    "admin": "Fila de solicitações",
+    "auditor": "Fila de atendimento",
+    "admin": "Fila de atendimento",
 }
 
 
 def menu_esperado(perfil: str) -> dict[str, list[str]]:
     """Menu do perfil segundo a tabela dos fluxos, na ordem do documento."""
+    por_secao = {
+        secao: [titulo for titulo, perfis in paginas.items() if perfil in perfis]
+        for secao, paginas in MAPA_FLUXOS.items()
+    }
+    equipe = bool(por_secao["Equipe SEPLAG"] or por_secao["Gestão"])
+    ordem = ("Equipe SEPLAG", "Gestão", "Atendimento", "Conta") if equipe else tuple(MAPA_FLUXOS)
     esperado: dict[str, list[str]] = {}
-    for secao, paginas in MAPA_FLUXOS.items():
-        visiveis = [titulo for titulo, perfis in paginas.items() if perfil in perfis]
-        if visiveis:
-            esperado[secao] = visiveis
+    for secao in ordem:
+        if por_secao[secao]:
+            esperado["Meus atendimentos" if equipe and secao == "Atendimento" else secao] = por_secao[secao]
     return esperado
 
 

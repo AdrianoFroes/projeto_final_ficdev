@@ -10,7 +10,7 @@ from cliente_api import PERFIS
 from componentes.navegacao import (
     PAGINAS,
     POR_URL,
-    SECOES,
+    ROTULO_ATENDIMENTO_EQUIPE,
     acesso,
     menu,
     pagina_inicial,
@@ -26,7 +26,13 @@ def test_menu_por_permissoes_bate_com_fluxos(perfil):
         secao: [p.titulo for p in paginas] for secao, paginas in menu(permissoes_do_mock(perfil)).items()
     }
     assert obtido == menu_esperado(perfil)
-    assert list(obtido) == [s for s in SECOES if s in obtido]  # ordem D5 das seções
+    assert list(obtido) == list(menu_esperado(perfil))  # ordem das seções (D5; equipe primeiro, #124)
+
+
+def test_menu_da_equipe_poe_o_trabalho_primeiro_e_renomeia_o_atendimento():
+    secoes = list(menu(permissoes_do_mock("gestor")))
+    assert secoes == ["Equipe SEPLAG", ROTULO_ATENDIMENTO_EQUIPE, "Conta"]
+    assert list(menu(permissoes_do_mock("solicitante"))) == ["Atendimento", "Conta"]
 
 
 def test_menu_antes_do_login_e_so_o_publico():
@@ -70,3 +76,10 @@ def test_titulos_e_urls_unicos():
     assert len({p.titulo for p in PAGINAS}) == len(PAGINAS)
     assert len({p.url_path for p in PAGINAS}) == len(PAGINAS)
     assert POR_URL["ajuda"].titulo_aba == "Ajuda — Assistente SEPLAG-MT"
+
+
+def test_dashboard_so_na_gestao():
+    painel = POR_URL["painel"]
+    assert acesso(painel, permissoes_do_mock("gestor")) == "permitido"
+    for analista in ("atendente", "revisor"):  # a "Analista" da interface: sem `dashboard:ver` (#132)
+        assert acesso(painel, permissoes_do_mock(analista)) == "sem_permissao"

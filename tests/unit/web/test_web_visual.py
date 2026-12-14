@@ -40,7 +40,10 @@ def test_resumo_de_erros_vem_primeiro_e_tem_icone_e_texto(app):
 
 
 def test_aviso_de_prototipo_e_o_ultimo_bloco_com_texto_exato(app):
-    assert app.caption[-1].value == ":material/info: Protótipo acadêmico — não é canal oficial da SEPLAG-MT."
+    assert (
+        app.caption[-1].value
+        == "Atenção: Protótipo acadêmico — não é canal oficial da SEPLAG-MT."  # texto da ADR-008
+    )
 
 
 def test_apoios_e_prazos_aparecem_em_texto(app):

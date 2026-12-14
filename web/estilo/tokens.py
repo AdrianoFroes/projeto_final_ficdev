@@ -11,26 +11,32 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-# Camada normal (tema claro). Chaves em português sem acento, valores em #RRGGBB.
+# Camada normal (tema claro): cores do protótipo SEPLAG Inteligente (docs/ux/prototipo/, #124).
+# Chaves em português sem acento, valores em #RRGGBB.
 NORMAL: dict[str, str] = {
-    "texto": "#1B2430",
-    "texto_suave": "#4A5563",
-    "fundo": "#FFFFFF",
-    "fundo_secundario": "#F1F4F8",
-    "primaria": "#232C77",  # azul institucional do manual de marca (C100 M90 Y0 K20, Pantone 2758C)
+    "texto": "#253047",
+    "texto_suave": "#687185",
+    "fundo": "#F5F6FA",
+    "fundo_secundario": "#FFFFFF",
+    "primaria": "#293273",  # azul do protótipo aprovado (#124), família do azul institucional
     "texto_sobre_primaria": "#FFFFFF",
-    "link": "#232C77",
+    "primaria_escura": "#1E2559",  # hover e destaques sobre o azul
+    "borda_suave": "#DCE1EA",  # contorno decorativo de cartões (não é borda de controle)
+    "menu_fundo": "#293273",  # cabeçalho e menu lateral azuis
+    "menu_texto": "#FFFFFF",
+    "foco_sobre_primaria": "#FFFFFF",  # anel de foco sobre o azul
+    "link": "#293273",
     "borda": "#6B7785",
     "foco": "#0B57D0",
     "sucesso": "#1B6B3A",
-    "atencao": "#8A4B00",
+    "atencao": "#875C17",
     "erro": "#B3261E",
-    "info": "#232C77",
+    "info": "#293273",
     "neutro": "#4A5563",
     "fundo_sucesso": "#E8F0EB",
-    "fundo_atencao": "#F3EDE6",
+    "fundo_atencao": "#FFF3D9",
     "fundo_erro": "#F7E9E8",
-    "fundo_info": "#E9EAF3",
+    "fundo_info": "#EDF0F8",
     "fundo_neutro": "#EEF1F4",
 }
 
@@ -42,6 +48,11 @@ ALTO_CONTRASTE: dict[str, str] = {
     "fundo_secundario": "#F2F2F2",
     "primaria": "#141A5C",
     "texto_sobre_primaria": "#FFFFFF",
+    "primaria_escura": "#0B0F3A",
+    "borda_suave": "#000000",
+    "menu_fundo": "#141A5C",
+    "menu_texto": "#FFFFFF",
+    "foco_sobre_primaria": "#FFFFFF",
     "link": "#141A5C",
     "borda": "#000000",
     "foco": "#0000CC",
@@ -71,10 +82,11 @@ TIPOGRAFIA: dict[str, str] = {
     "subtitulo": "1.25rem",
     "titulo": "1.75rem",
 }
-# Tipografia secundária do manual de marca (Calibri), com equivalentes de sistema: nenhuma fonte é
-# baixada de fora. Carlito tem as mesmas métricas da Calibri (Linux).
-FONTE: str = "Calibri, Carlito, Segoe UI, Arial, sans-serif"
-RAIO: str = "0.5rem"
+# Fonte do protótipo aprovado (Segoe UI), com equivalentes de sistema: nenhuma fonte é baixada de fora.
+FONTE: str = "Segoe UI, Calibri, Carlito, Arial, sans-serif"
+RAIO: str = "0.375rem"  # 6 px: botões e campos (protótipo)
+RAIO_CARTAO: str = "0.5625rem"  # 9 px: cartões e painéis (protótipo)
+ALTURA_CABECALHO: str = "4.5rem"  # faixa azul fixa do topo
 FOCO_ESPESSURA: str = "3px"
 FOCO_DESLOCAMENTO: str = "2px"
 ALVO_MINIMO: str = "2.5rem"  # >= 24 px de CSS em qualquer escala (WCAG 2.5.8)
@@ -100,6 +112,9 @@ PARES: tuple[ParContraste, ...] = (
     ParContraste("texto_suave", "fundo", 4.5, "st.caption, ajudas e textos de apoio"),
     ParContraste("texto_suave", "fundo_secundario", 4.5, "st.caption na barra lateral"),
     ParContraste("texto_sobre_primaria", "primaria", 4.5, "texto branco no botão primário"),
+    ParContraste("texto_sobre_primaria", "primaria_escura", 4.5, "texto branco sobre o azul escuro (hover)"),
+    ParContraste("menu_texto", "menu_fundo", 4.5, "itens do menu lateral e do cabeçalho"),
+    ParContraste("foco_sobre_primaria", "menu_fundo", 3.0, "anel de foco no menu e no cabeçalho"),
     ParContraste("link", "fundo", 4.5, "links no corpo"),
     ParContraste("link", "fundo_secundario", 4.5, "links na barra lateral"),
     ParContraste("sucesso", "fundo", 4.5, "texto de sucesso e SLA no prazo"),
@@ -113,7 +128,7 @@ PARES: tuple[ParContraste, ...] = (
     ParContraste("info", "fundo_info", 4.5, "selo informativo"),
     ParContraste("neutro", "fundo_neutro", 4.5, "selo neutro"),
     ParContraste("texto", "fundo_sucesso", 4.5, "texto do st.success"),
-    ParContraste("texto", "fundo_atencao", 4.5, "texto do st.warning"),
+    ParContraste("texto", "fundo_atencao", 4.5, "texto do st.warning e selo de protótipo (ADR-008)"),
     ParContraste("texto", "fundo_erro", 4.5, "texto do st.error"),
     ParContraste("texto", "fundo_info", 4.5, "texto do st.info"),
     ParContraste("borda", "fundo", 3.0, "borda de campos e botões"),
@@ -121,6 +136,8 @@ PARES: tuple[ParContraste, ...] = (
     ParContraste("primaria", "fundo", 3.0, "botão primário contra a página"),
     ParContraste("foco", "fundo", 3.0, "anel de foco no corpo"),
     ParContraste("foco", "fundo_secundario", 3.0, "anel de foco na barra lateral"),
+    ParContraste("primaria", "fundo_info", 4.5, "cartão de serviço e cabeçalho em hover"),
+    ParContraste("foco", "fundo_info", 3.0, "anel de foco no cartão em hover"),
 )
 
 
