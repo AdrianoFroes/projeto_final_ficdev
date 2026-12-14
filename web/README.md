@@ -17,6 +17,23 @@ No Windows (PowerShell): `$env:MOCK="1"; streamlit run web/Inicio.py`.
 Com `MOCK=1`, a página **Entrar** mostra o atalho de teste **"Entrar como (MOCK)"** com os 7 perfis
 (docs/01 §5). Ele só aparece com `MOCK=1` e a barra lateral avisa que o modo de teste está ligado.
 
+Com `MOCK=1`, o cadastro, o login com código, a recuperação de senha e o aceite dos termos também
+funcionam de ponta a ponta, com dados FICTÍCIOS definidos no `ClienteMock` (`web/cliente_api.py`):
+
+| O quê | Valor fictício |
+|---|---|
+| Conta pronta | `maria.ficticia@exemplo.gov.br` ou CPF `356.230.123-53` (exemplo do contrato) |
+| Conta com aceite de termos pendente (S07) | `termos.pendentes@exemplo.gov.br` |
+| Senha das duas contas | `ClienteMock.SENHA_FICTICIA` (mostrada no quadro de teste da página Entrar) |
+| Código de verificação (e-mail, 2FA, recuperação) | `ClienteMock.CODIGO_FICTICIO` = `123456` |
+| Termo de uso e política vigentes | versão `1.1`, texto FICTÍCIO (`web/mock/termos_vigentes.json`) |
+
+O MOCK simula: cadastro com CPF ou e-mail já usado (mesmo 202, sem revelar; o código nunca confere),
+conta ainda não confirmada (401 genérico no login), código errado (401; depois de 5 erros o desafio
+deixa de valer), reenvio antes de 60 s (429), 5 senhas erradas seguidas (429 por 60 s) e senha comum
+(422 no campo da senha). O estado da simulação fica em `st.session_state["mock_estado"]`, sem CPF,
+e-mail ou senha em texto.
+
 Variáveis de ambiente lidas pela web (nenhum segredo):
 
 | Variável | Uso |
@@ -38,13 +55,17 @@ Testes: `pytest tests/unit/web -q` (AppTest, sem navegador e sem rede).
 | `componentes/navegacao.py` | Mapa página × permissão × seção (fluxos §3). Python puro. |
 | `componentes/layout.py` | Barra lateral na ordem D5, mensagens do topo, estados (sem permissão, erro, em construção). |
 | `componentes/acessibilidade.py` | Painel S20 (tamanho do texto, alto contraste, voz, resposta completa) e persistência na URL. |
-| `componentes/sessao.py` | Chaves do `st.session_state` (tabela no docstring), login e saída. |
+| `componentes/sessao.py` | Chaves do `st.session_state` (tabela no docstring), login, aceite pendente e saída. |
+| `componentes/cpf.py`, `senha.py`, `codigo.py`, `validacao.py`, `texto.py` | Funções puras da entrada (#65): CPF (dígitos verificadores e máscara), medidor de senha, código de 6 dígitos e horário em Cuiabá, validação dos formulários e escape de Markdown para dado da API. |
+| `componentes/entrada.py` | Peças de tela de S02–S07: campo com erro no rótulo, resumo de erros, medidor, reenvio e avisos. |
+| `componentes/termos.py` | Termo e política vigentes de `GET /v1/termos/vigentes` (lidos uma vez por sessão): versões do aceite (S02, S07) e leitura (link `https` ou texto em expansor). |
 | `componentes/visual.py`, `situacao.py`, `formulario.py`, `graficos.py` | Componentes base do design system (#19). |
 | `estilo/` | Tokens, preferências e CSS do design system. |
 
 Regras: a web não importa `seplag_ia` nem fala com o banco ou com a OpenAI; tokens ficam só em
 `st.session_state` (nunca na URL nem em log); conteúdo de usuário ou de documento é mostrado com
-`st.text`, nunca com `st.markdown`.
+`st.text`, nunca com `st.markdown`. Exceção: `TermoVigente.texto_markdown`, que a API publica para
+ser mostrado formatado (vai para `st.markdown`, sem HTML).
 
 ## Como funciona a navegação
 
@@ -54,6 +75,19 @@ Regras: a web não importa `seplag_ia` nem fala com o banco ou com a OpenAI; tok
   "Você não tem acesso a esta área" em vez de sumir.
 - A página inicial depende das permissões (D4): fila para a equipe, acervo para o curador,
   assistente para o solicitante, Boas-vindas antes do login.
+- Entrada em etapas de uma página (D3): Criar conta (S02 → S03) e Entrar (S04 → S05, S06 em
+  paralelo). Com `aceites_pendentes` não vazio depois do login, a única página é Entrar, que mostra a
+  S07; o menu, o sino e a Ajuda somem até o aceite, e "Sair" continua disponível.
+
+## Formulários (wireframes §1.4 e §1.5)
+
+- Erro e ajuda ficam no rótulo (`rotulo_campo`), o erro se repete em `st.caption` abaixo do campo e o
+  resumo (`mostrar_resumo_erros`) vem antes do formulário. A web não move o foco.
+- Botões ficam ativos: o clique que não pode seguir explica o motivo (ex.: aceite não marcado).
+- `autocomplete` conforme a tabela do AC-15 (o `st.text_input` do Streamlit 1.68 aceita o parâmetro).
+- Código de 6 dígitos num campo só, colável, `max_chars=12`; espaços e hífens saem antes do envio.
+  "Reenviar código" fica sempre ativo, com o horário liberado em `st.info` antes do botão.
+- O CPF some da sessão depois do envio e só aparece mascarado (`***.230.123-**`).
 
 ## Como adicionar uma página
 

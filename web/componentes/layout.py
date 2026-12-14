@@ -3,7 +3,8 @@
 Ordem da barra lateral (fluxos D5, wireframes §1.2): (0) link de salto (pendente ADR #85, ainda não
 existe), (1) nome do produto e aviso de protótipo, (2) sino, (3) nova conversa e conversas recentes
 (só na página Assistente, issue #66), (4) menu por permissão, (5) acessibilidade e Ajuda,
-(6) conta e Sair. O menu é desenhado com `st.page_link`, porque o `st.navigation` fica com
+(6) conta e Sair. Com aceite de termos pendente (S07), só ficam (1), (5) acessibilidade e (6).
+O menu é desenhado com `st.page_link`, porque o `st.navigation` fica com
 `position="hidden"` para a ordem de leitura ser a do D5.
 """
 
@@ -43,6 +44,8 @@ def _contar_nao_lidas() -> int | None:
 def barra_lateral(paginas: Paginas, usuario: UsuarioSessao | None, prefs: PreferenciasAcessibilidade) -> None:
     """Desenha a barra lateral inteira. `paginas` liga o arquivo de cada página ao `st.Page`."""
     permissoes: Collection[str] | None = None if usuario is None else usuario["permissoes"]
+    # Aceite pendente (S07): sem sino, sem menu e sem Ajuda; a pessoa só pode aceitar ou sair.
+    so_aceite = bool(sessao.aceites_pendentes())
     with st.sidebar:
         # (1) Nome do produto e aviso de protótipo
         st.markdown(f"**{NOME_PRODUTO}**")
@@ -50,7 +53,7 @@ def barra_lateral(paginas: Paginas, usuario: UsuarioSessao | None, prefs: Prefer
         if modo_mock():
             st.caption(f":material/science: {TEXTO_MOCK}")
         # (2) Sino, só depois do login
-        if usuario is not None:
+        if usuario is not None and not so_aceite:
             st.page_link(
                 paginas[NOTIFICACOES.arquivo],
                 label=rotulo_sino(_contar_nao_lidas()),
@@ -58,14 +61,15 @@ def barra_lateral(paginas: Paginas, usuario: UsuarioSessao | None, prefs: Prefer
             )
         # (3) "+ Nova conversa" e "Conversas recentes": só na página Assistente (issue #66).
         # (4) Menu por permissão
-        for secao, definicoes in menu(permissoes).items():
+        for secao, definicoes in ({} if so_aceite else menu(permissoes)).items():
             if secao:
                 st.markdown(f"**{secao}**")
             for definicao in definicoes:
                 st.page_link(paginas[definicao.arquivo], label=definicao.titulo, icon=definicao.icone)
         # (5) Acessibilidade e Ajuda
         painel_acessibilidade(prefs)
-        st.page_link(paginas[AJUDA.arquivo], label=AJUDA.titulo, icon=AJUDA.icone)
+        if not so_aceite:
+            st.page_link(paginas[AJUDA.arquivo], label=AJUDA.titulo, icon=AJUDA.icone)
         # (6) Conta e Sair
         if usuario is not None:
             st.text(f"Conectado como {usuario['nome_exibicao']}")

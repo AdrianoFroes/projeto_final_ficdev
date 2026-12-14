@@ -27,18 +27,22 @@ dado fictício em `web/mock/` e acrescente a validação contra o schema em
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import logging
 import os
+import re
 import threading
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, MutableMapping
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal, NotRequired, Protocol, TypedDict
+from typing import Any, ClassVar, Literal, NotRequired, Protocol, TypedDict
 from urllib.parse import urlsplit
 
 import httpx
+from componentes.cpf import cpf_valido, normalizar_cpf
 
 logger = logging.getLogger(__name__)
 # O httpx registra a URL completa em INFO; fica em WARNING para o log da web seguir o nosso formato.
@@ -94,6 +98,50 @@ class Tokens(TypedDict):
     expires_in: int
     refresh_token: str
     refresh_expires_in: int
+
+
+class DesafioCodigo(TypedDict):
+    """Schema `DesafioCodigo` (cadastro, reenvio, recuperação) e `Desafio2fa` (com `email_mascarado`)."""
+
+    desafio_id: str
+    expira_em: str
+    reenvio_disponivel_em: str
+    email_mascarado: NotRequired[str]
+
+
+class LoginResposta(TypedDict):
+    """Schema `LoginResposta`: `etapa="2fa"` traz `desafio`; `etapa="concluido"` traz `tokens`."""
+
+    etapa: Literal["2fa", "concluido"]
+    desafio: NotRequired[DesafioCodigo]
+    tokens: NotRequired[Tokens]
+
+
+class AceiteTermos(TypedDict):
+    """Schema `AceiteTermos`: versões aceitas do termo de uso e da política de privacidade."""
+
+    termo_uso_versao: str
+    politica_privacidade_versao: str
+
+
+class TermoVigente(TypedDict):
+    """Schema `TermoVigente` (item de `GET /v1/termos/vigentes`): traz `url` ou `texto_markdown`."""
+
+    tipo: Literal["termo_uso", "politica_privacidade"]
+    versao: str
+    vigente_desde: str
+    url: NotRequired[str]
+    texto_markdown: NotRequired[str]
+
+
+class Consentimento(TypedDict):
+    """Schema `Consentimento`."""
+
+    id: str
+    tipo: Literal["termo_uso", "politica_privacidade"]
+    versao: str
+    aceito_em: str
+    revogado_em: NotRequired[str | None]
 
 
 class CampoObrigatorio(TypedDict):
@@ -322,6 +370,10 @@ class ClienteApi(Protocol):
         """`GET /v1/servicos` (`publico`): catálogo de serviços ativos."""
         ...
 
+    def catalogo_termos_vigentes(self) -> list[TermoVigente]:
+        """`GET /v1/termos/vigentes` (`publico`): versão e texto/endereço dos dois documentos LGPD."""
+        ...
+
     def listar_notificacoes(
         self, nao_lidas: bool = False, pagina: int = 1, por_pagina: int = 20
     ) -> PaginaNotificacoes:
@@ -330,6 +382,45 @@ class ClienteApi(Protocol):
 
     def contar_notificacoes_nao_lidas(self) -> int:
         """Número do sino: campo `nao_lidas` de `GET /v1/notificacoes?nao_lidas=true&por_pagina=1`."""
+        ...
+
+    # -- entrada (S02–S07). Rotas públicas: sem token e sem renovação no 401.
+    def auth_cadastrar(
+        self, nome: str, cpf: str, email: str, senha: str, aceite_termos: AceiteTermos
+    ) -> DesafioCodigo:
+        """`POST /v1/auth/cadastro` (`publico`): 202 sempre, exista ou não a conta (sem enumeração)."""
+        ...
+
+    def auth_confirmar_email(self, desafio_id: str, codigo: str) -> None:
+        """`POST /v1/auth/confirmar-email` (`publico`): 204 ativa a conta; 401 código errado ou vencido."""
+        ...
+
+    def auth_reenviar_codigo(self, desafio_id: str) -> DesafioCodigo:
+        """`POST /v1/auth/codigo/reenvio` (`publico`): 202 sempre; 429 antes de 60 s."""
+        ...
+
+    def auth_login(self, login: str, senha: str) -> LoginResposta:
+        """`POST /v1/auth/login` (`publico`): etapa 2fa ou concluido; 401 genérico; 429 bloqueio."""
+        ...
+
+    def auth_verificar_2fa(self, desafio_id: str, codigo: str) -> Tokens:
+        """`POST /v1/auth/2fa` (`publico`): tokens da sessão; 401 código errado."""
+        ...
+
+    def auth_iniciar_recuperacao_senha(self, login: str) -> DesafioCodigo:
+        """`POST /v1/auth/senha/recuperacao` (`publico`): 202 sempre (sem enumeração)."""
+        ...
+
+    def auth_redefinir_senha(self, desafio_id: str, codigo: str, nova_senha: str) -> None:
+        """`POST /v1/auth/senha/redefinicao` (`publico`): 204 e todas as sessões encerradas."""
+        ...
+
+    def titular_listar_consentimentos(self) -> list[Consentimento]:
+        """`GET /v1/meus-dados/consentimentos` (`conta:propria`)."""
+        ...
+
+    def titular_aceitar_termos(self, aceite: AceiteTermos) -> list[Consentimento]:
+        """`POST /v1/meus-dados/consentimentos` (`conta:propria`): 201; 409 se a versão não é a vigente."""
         ...
 
 
@@ -513,6 +604,10 @@ class ClienteHttp:
         """`GET /v1/servicos` (público, sem token)."""
         return self._requisitar("GET", "/v1/servicos", autenticado=False)
 
+    def catalogo_termos_vigentes(self) -> list[TermoVigente]:
+        """`GET /v1/termos/vigentes` (público, sem token)."""
+        return self._requisitar("GET", "/v1/termos/vigentes", autenticado=False)
+
     def listar_notificacoes(
         self, nao_lidas: bool = False, pagina: int = 1, por_pagina: int = 20
     ) -> PaginaNotificacoes:
@@ -523,6 +618,50 @@ class ClienteHttp:
     def contar_notificacoes_nao_lidas(self) -> int:
         """Número do sino."""
         return int(self.listar_notificacoes(nao_lidas=True, por_pagina=1)["nao_lidas"])
+
+    # -- entrada (rotas públicas: `autenticado=False`, então um 401 não tenta renovar token)
+    def _publica(self, caminho: str, corpo: Mapping[str, Any]) -> Any:
+        return self._requisitar("POST", caminho, corpo=dict(corpo), autenticado=False)
+
+    def auth_cadastrar(
+        self, nome: str, cpf: str, email: str, senha: str, aceite_termos: AceiteTermos
+    ) -> DesafioCodigo:
+        """`POST /v1/auth/cadastro`."""
+        corpo = {"nome": nome, "cpf": cpf, "email": email, "senha": senha, "aceite_termos": aceite_termos}
+        return self._publica("/v1/auth/cadastro", corpo)
+
+    def auth_confirmar_email(self, desafio_id: str, codigo: str) -> None:
+        """`POST /v1/auth/confirmar-email`."""
+        self._publica("/v1/auth/confirmar-email", {"desafio_id": desafio_id, "codigo": codigo})
+
+    def auth_reenviar_codigo(self, desafio_id: str) -> DesafioCodigo:
+        """`POST /v1/auth/codigo/reenvio`."""
+        return self._publica("/v1/auth/codigo/reenvio", {"desafio_id": desafio_id})
+
+    def auth_login(self, login: str, senha: str) -> LoginResposta:
+        """`POST /v1/auth/login`."""
+        return self._publica("/v1/auth/login", {"login": login, "senha": senha})
+
+    def auth_verificar_2fa(self, desafio_id: str, codigo: str) -> Tokens:
+        """`POST /v1/auth/2fa`."""
+        return self._publica("/v1/auth/2fa", {"desafio_id": desafio_id, "codigo": codigo})
+
+    def auth_iniciar_recuperacao_senha(self, login: str) -> DesafioCodigo:
+        """`POST /v1/auth/senha/recuperacao`."""
+        return self._publica("/v1/auth/senha/recuperacao", {"login": login})
+
+    def auth_redefinir_senha(self, desafio_id: str, codigo: str, nova_senha: str) -> None:
+        """`POST /v1/auth/senha/redefinicao`."""
+        corpo = {"desafio_id": desafio_id, "codigo": codigo, "nova_senha": nova_senha}
+        self._publica("/v1/auth/senha/redefinicao", corpo)
+
+    def titular_listar_consentimentos(self) -> list[Consentimento]:
+        """`GET /v1/meus-dados/consentimentos`."""
+        return self._requisitar("GET", "/v1/meus-dados/consentimentos")
+
+    def titular_aceitar_termos(self, aceite: AceiteTermos) -> list[Consentimento]:
+        """`POST /v1/meus-dados/consentimentos`."""
+        return self._requisitar("POST", "/v1/meus-dados/consentimentos", corpo=dict(aceite))
 
 
 # ------------------------------------------------------------------ cliente MOCK
@@ -537,23 +676,97 @@ def _mock(nome: str) -> Any:
 
 
 _PREFIXO_TOKEN_MOCK = "mock-acesso-"  # noqa: S105 - prefixo do token FICTÍCIO do MOCK
+_TIPO_NAO_AUTENTICADO = f"{_PREFIXO_PROBLEMA}nao-autenticado"
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+EstadoMock = MutableMapping[str, Any]
+
+
+def _agora() -> datetime:
+    """Relógio do MOCK (função própria para os testes poderem trocar)."""
+    return datetime.now(UTC)
+
+
+def _iso(instante: datetime) -> str:
+    return instante.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _resumo(texto: str) -> str:
+    """Resumo SHA-256 sem sal: só evita CPF, e-mail e senha em texto no estado do MOCK.
+
+    NÃO é anonimização nem pseudonimização forte (LGPD): CPF e e-mail têm poucas combinações e o
+    resumo sem sal se desfaz por força bruta. Serve aqui porque o MOCK só recebe dados FICTÍCIOS;
+    a API real usa HMAC com chave (`cpf_hmac`) e scrypt na senha.
+    """
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()
+
+
+def _mascarar_email(email: str) -> str:
+    usuario, _, dominio = email.partition("@")
+    return f"{usuario[:1]}***@{dominio}"
 
 
 class ClienteMock:
     """Cliente com dados FICTÍCIOS (`MOCK=1`), no formato dos schemas do contrato.
 
-    O perfil da sessão fica no próprio token fictício (`mock-acesso-<perfil>`), criado por
-    `entrar_como`, o login de teste que só existe neste modo.
+    O perfil da sessão fica no próprio token fictício (`mock-acesso-<perfil>`, ou
+    `mock-acesso-<perfil>.<sessão>` quando a sessão veio do login com código), criado por
+    `entrar_como` (atalho de teste que só existe neste modo) ou por `auth_verificar_2fa`.
+
+    **Entrada simulada (S02–S07).** Tudo FICTÍCIO e só deste modo:
+
+    - contas em `CONTAS_FICTICIAS`, todas com a senha `SENHA_FICTICIA`; a de
+      `termos.pendentes@exemplo.gov.br` entra com aceite de termos pendente (S07);
+    - o código de verificação de qualquer desafio é `CODIGO_FICTICIO` (não existe e-mail no MOCK);
+    - cadastro com CPF ou e-mail já usado responde o mesmo 202 (o contrato não deixa revelar que a
+      conta existe), mas o código desse desafio nunca confere;
+    - conta cadastrada e ainda não confirmada não entra (401 genérico, como uma senha errada);
+    - código errado → 401; depois de `TENTATIVAS_CODIGO` erros o desafio deixa de valer;
+    - reenvio antes de `ESPERA_REENVIO_S` → 429 com `Retry-After`;
+    - `TENTATIVAS_LOGIN` senhas erradas seguidas → 429 por `BLOQUEIO_LOGIN_S`;
+    - senha da lista `SENHAS_COMUNS` → 422 no campo da senha (o cliente não tem a lista).
+
+    O que muda entre chamadas (contas novas, desafios, tentativas, sessões) fica em `estado`, um
+    dicionário que a web guarda em `st.session_state` (ver `componentes/sessao.py`). Sem `estado`,
+    cada instância começa do zero.
     """
+
+    CODIGO_FICTICIO = "123456"
+    SENHA_FICTICIA = "Ficticia#Teste2026"  # FICTÍCIA: senha das contas do MOCK
+    CONTAS_FICTICIAS: tuple[dict[str, Any], ...] = (
+        {
+            "email": "maria.ficticia@exemplo.gov.br",
+            "cpf": "35623012353",  # exemplo fictício do contrato (schema Cpf)
+            "perfil": "solicitante",
+            "nome_exibicao": "Maria",
+            "aceite_pendente": False,
+        },
+        {
+            "email": "termos.pendentes@exemplo.gov.br",
+            "cpf": "64483778757",  # gerado ao acaso com dígitos verificadores válidos
+            "perfil": "solicitante",
+            "nome_exibicao": "Tereza",
+            "aceite_pendente": True,
+        },
+    )
+    VERSOES_VIGENTES: ClassVar[dict[str, str]] = {"termo_uso": "1.1", "politica_privacidade": "1.1"}
+    SENHAS_COMUNS = frozenset({"senha@1234567", "password@1234", "123456789@abc", "mudar@123456"})
+    TENTATIVAS_CODIGO = 5
+    TENTATIVAS_LOGIN = 5
+    ESPERA_REENVIO_S = 60
+    VALIDADE_CODIGO_S = 600
+    BLOQUEIO_LOGIN_S = 60
 
     def __init__(
         self,
         tokens: Tokens | None = None,
         *,
         ao_registrar_correlacao: AoRegistrarCorrelacao | None = None,
+        estado: EstadoMock | None = None,
     ) -> None:
         self._tokens = tokens
         self._ao_registrar_correlacao = ao_registrar_correlacao
+        self._estado: EstadoMock = {} if estado is None else estado
 
     def _registrar(self) -> str:
         correlation_id = str(uuid.uuid4())
@@ -561,18 +774,34 @@ class ClienteMock:
             self._ao_registrar_correlacao(correlation_id)
         return correlation_id
 
+    def _erro(
+        self,
+        status: int,
+        tipo: str,
+        title: str,
+        detail: str,
+        erros: list[dict[str, str]] | None = None,
+        retry_after: int | None = None,
+    ) -> ErroApi:
+        return ErroApi(
+            status,
+            type=f"{_PREFIXO_PROBLEMA}{tipo}",
+            title=title,
+            detail=detail,
+            correlation_id=self._registrar(),
+            erros=erros,
+            retry_after=retry_after,
+        )
+
+    def _token(self) -> str:
+        return (self._tokens or {}).get("access_token", "")
+
     def _perfil(self) -> Perfil:
-        correlation_id = self._registrar()
-        token = (self._tokens or {}).get("access_token", "")
-        perfil = token.removeprefix(_PREFIXO_TOKEN_MOCK)
+        token = self._token()
+        perfil = token.removeprefix(_PREFIXO_TOKEN_MOCK).split(".", 1)[0]
         if not token.startswith(_PREFIXO_TOKEN_MOCK) or perfil not in PERFIS:
-            raise ErroApi(
-                401,
-                type=f"{_PREFIXO_PROBLEMA}nao-autenticado",
-                title="Não autenticado",
-                detail="Sessão expirada. Entre novamente.",
-                correlation_id=correlation_id,
-            )
+            raise self._erro(401, "nao-autenticado", "Não autenticado", "Sessão expirada. Entre novamente.")
+        self._registrar()
         return perfil  # type: ignore[return-value]
 
     @staticmethod
@@ -588,18 +817,124 @@ class ClienteMock:
             "refresh_expires_in": 604800,
         }
 
+    # -- estado simulado
+    def _contas(self) -> dict[str, dict[str, Any]]:
+        if "contas" not in self._estado:
+            self._estado["contas"] = {
+                _resumo(c["email"]): {
+                    "cpf": _resumo(c["cpf"]),
+                    "senha": _resumo(self.SENHA_FICTICIA),
+                    "ativa": True,
+                    "perfil": c["perfil"],
+                    "nome_exibicao": c["nome_exibicao"],
+                    "email_mascarado": _mascarar_email(c["email"]),
+                    "aceite_pendente": c["aceite_pendente"],
+                }
+                for c in self.CONTAS_FICTICIAS
+            }
+        return self._estado["contas"]
+
+    def _secao(self, nome: str) -> dict[str, Any]:
+        return self._estado.setdefault(nome, {})
+
+    def _chave_login(self, login: str) -> str:
+        cpf = normalizar_cpf(login)
+        return f"cpf:{_resumo(cpf)}" if cpf else f"email:{_resumo(login.strip().casefold())}"
+
+    def _achar_conta(self, login: str) -> str | None:
+        cpf = normalizar_cpf(login)
+        if cpf:
+            alvo = _resumo(cpf)
+            return next((chave for chave, c in self._contas().items() if c["cpf"] == alvo), None)
+        chave = _resumo(login.strip().casefold())
+        return chave if chave in self._contas() else None
+
+    def _desafio(self, tipo: str, conta: str | None) -> DesafioCodigo:
+        agora = _agora()
+        desafio_id = str(uuid.uuid4())
+        self._secao("desafios")[desafio_id] = {
+            "tipo": tipo,
+            "conta": conta,
+            "tentativas": 0,
+            "usado": False,
+            "expira_em": _iso(agora + timedelta(seconds=self.VALIDADE_CODIGO_S)),
+            "reenvio_em": _iso(agora + timedelta(seconds=self.ESPERA_REENVIO_S)),
+        }
+        return self._resposta_desafio(desafio_id)
+
+    def _resposta_desafio(self, desafio_id: str) -> DesafioCodigo:
+        dados = self._secao("desafios")[desafio_id]
+        return {
+            "desafio_id": desafio_id,
+            "expira_em": dados["expira_em"],
+            "reenvio_disponivel_em": dados["reenvio_em"],
+        }
+
+    def _validar_codigo(self, codigo: str) -> None:
+        if not re.fullmatch(r"[0-9]{6}", codigo or ""):
+            erros = [{"campo": "codigo", "mensagem": "O código tem 6 números."}]
+            raise self._erro(422, "validacao", "Dados inválidos", "Confira os campos destacados.", erros)
+
+    def _conferir_codigo(self, desafio_id: str, codigo: str, tipo: str) -> dict[str, Any]:
+        self._validar_codigo(codigo)
+        dados = self._secao("desafios").get(desafio_id)
+        valido = (
+            dados is not None
+            and dados["tipo"] == tipo
+            and dados["conta"] is not None
+            and not dados["usado"]
+            and dados["tentativas"] < self.TENTATIVAS_CODIGO
+            and _agora() <= datetime.fromisoformat(dados["expira_em"].replace("Z", "+00:00"))
+        )
+        if valido and codigo == self.CODIGO_FICTICIO:
+            dados["usado"] = True
+            self._registrar()
+            return dados
+        if dados is not None:
+            dados["tentativas"] += 1
+        raise self._erro(401, "nao-autenticado", "Não autenticado", "Código incorreto ou vencido.")
+
+    def _erros_senha(self, senha: str, campo: str) -> list[dict[str, str]]:
+        if not 12 <= len(senha) <= 128:
+            return [{"campo": campo, "mensagem": "A senha precisa ter de 12 a 128 caracteres."}]
+        if senha.casefold() in self.SENHAS_COMUNS:
+            return [{"campo": campo, "mensagem": "Esta senha é muito comum. Escolha outra."}]
+        return []
+
+    def _recusar_422(self, erros: list[dict[str, str]]) -> None:
+        if erros:
+            raise self._erro(422, "validacao", "Dados inválidos", "Confira os campos destacados.", erros)
+
+    # -- operações
     def auth_eu(self) -> UsuarioSessao:
-        """Usuário fictício do perfil do token (`web/mock/usuarios.json`)."""
-        return _mock("usuarios.json")[self._perfil()]
+        """Usuário fictício do perfil do token (`web/mock/usuarios.json`), com o nome da conta e,
+        se a conta tem aceite pendente, as versões vigentes em `aceites_pendentes`."""
+        dados: UsuarioSessao = _mock("usuarios.json")[self._perfil()]
+        sessao = self._secao("sessoes").get(self._token())
+        if sessao:
+            dados["nome_exibicao"] = sessao["nome_exibicao"]
+            dados["email_mascarado"] = sessao["email_mascarado"]
+            if sessao["aceite_pendente"]:
+                dados["aceites_pendentes"] = [
+                    {"tipo": tipo, "versao_vigente": versao}  # type: ignore[typeddict-item]
+                    for tipo, versao in self.VERSOES_VIGENTES.items()
+                ]
+        return dados
 
     def sair(self) -> None:
-        """Nada a revogar no mock."""
+        """Esquece a sessão simulada (o atalho `entrar_como` não tem o que revogar)."""
+        self._secao("sessoes").pop(self._token(), None)
         self._registrar()
 
     def listar_servicos(self) -> list[Servico]:
         """Catálogo SEP01–SEP10 + GERAL (cópia dos rótulos do PR #83 em `web/mock/servicos.json`)."""
         self._registrar()
         return _mock("servicos.json")
+
+    def catalogo_termos_vigentes(self) -> list[TermoVigente]:
+        """Termos FICTÍCIOS de `web/mock/termos_vigentes.json` (versões = `VERSOES_VIGENTES`)."""
+        self._registrar()
+        return _mock("termos_vigentes.json")
 
     def listar_notificacoes(
         self, nao_lidas: bool = False, pagina: int = 1, por_pagina: int = 20
@@ -624,6 +959,165 @@ class ClienteMock:
     def contar_notificacoes_nao_lidas(self) -> int:
         """Número do sino."""
         return self.listar_notificacoes(nao_lidas=True, por_pagina=1)["nao_lidas"]
+
+    def auth_cadastrar(
+        self, nome: str, cpf: str, email: str, senha: str, aceite_termos: AceiteTermos
+    ) -> DesafioCodigo:
+        """Valida como a API (422 por campo, inclusive versão dos termos diferente da vigente) e
+        responde 202 mesmo se o CPF ou o e-mail já existem."""
+        erros: list[dict[str, str]] = []
+        if len(nome.strip()) < 3:
+            erros.append({"campo": "nome", "mensagem": "Escreva o nome completo."})
+        if not cpf_valido(cpf):
+            erros.append({"campo": "cpf", "mensagem": "Este CPF não é válido. Confira os números."})
+        if not _EMAIL.match(email.strip()):
+            erros.append({"campo": "email", "mensagem": "Confira o e-mail."})
+        erros += self._erros_senha(senha, "senha")
+        enviadas = {
+            "termo_uso": aceite_termos.get("termo_uso_versao"),
+            "politica_privacidade": aceite_termos.get("politica_privacidade_versao"),
+        }
+        if enviadas != self.VERSOES_VIGENTES:
+            erros.append({"campo": "aceite_termos", "mensagem": "Aceite as versões vigentes dos termos."})
+        self._recusar_422(erros)
+        email_normal = email.strip().casefold()
+        if self._achar_conta(cpf) or self._achar_conta(email_normal):
+            return self._desafio("cadastro", None)  # sem enumeração: o código nunca vai conferir
+        chave = _resumo(email_normal)
+        self._contas()[chave] = {
+            "cpf": _resumo(normalizar_cpf(cpf) or ""),
+            "senha": _resumo(senha),
+            "ativa": False,
+            "perfil": "solicitante",
+            "nome_exibicao": nome.split()[0],
+            "email_mascarado": _mascarar_email(email_normal),
+            "aceite_pendente": False,
+        }
+        return self._desafio("cadastro", chave)
+
+    def auth_confirmar_email(self, desafio_id: str, codigo: str) -> None:
+        """Ativa a conta com o código fictício; 401 se o código não confere."""
+        dados = self._conferir_codigo(desafio_id, codigo, "cadastro")
+        self._contas()[dados["conta"]]["ativa"] = True
+
+    def auth_reenviar_codigo(self, desafio_id: str) -> DesafioCodigo:
+        """202 sempre; 429 se ainda não passou o tempo de espera deste `desafio_id`.
+
+        Só renova (novo prazo, tentativas zeradas) o desafio que ainda vale: não usado e não vencido.
+        Desafio usado, vencido ou inexistente recebe o mesmo 202, sem passar a valer.
+        """
+        desafios = self._secao("desafios")
+        if desafio_id not in desafios:  # desafio que não existe: só conta o tempo (contrato)
+            desafios[desafio_id] = {
+                "tipo": None,
+                "conta": None,
+                "tentativas": 0,
+                "usado": False,
+                "expira_em": _iso(_agora()),
+                "reenvio_em": _iso(_agora()),
+            }
+        dados = desafios[desafio_id]
+        liberado = datetime.fromisoformat(dados["reenvio_em"].replace("Z", "+00:00"))
+        agora = _agora()
+        if agora < liberado:
+            espera = max(1, int((liberado - agora).total_seconds() + 0.999))
+            detalhe = "Aguarde para pedir outro código."
+            raise self._erro(429, "muitas-requisicoes", "Muitas requisições", detalhe, None, espera)
+        nova_validade = _iso(agora + timedelta(seconds=self.VALIDADE_CODIGO_S))
+        dados["reenvio_em"] = _iso(agora + timedelta(seconds=self.ESPERA_REENVIO_S))
+        vencido = agora > datetime.fromisoformat(dados["expira_em"].replace("Z", "+00:00"))
+        self._registrar()
+        if dados["usado"] or vencido:
+            # 202 igual (sem enumeração), mas o desafio NÃO renova: o código continua sem valer.
+            return {**self._resposta_desafio(desafio_id), "expira_em": nova_validade}
+        dados.update(tentativas=0, expira_em=nova_validade)
+        return self._resposta_desafio(desafio_id)
+
+    def auth_login(self, login: str, senha: str) -> LoginResposta:
+        """Senha certa → etapa 2fa; errada (ou conta não confirmada) → 401; muitas falhas → 429."""
+        chave_login = self._chave_login(login)
+        bloqueios = self._secao("bloqueios")
+        agora = _agora()
+        if chave_login in bloqueios and agora < bloqueios[chave_login]:
+            espera = max(1, int((bloqueios[chave_login] - agora).total_seconds() + 0.999))
+            raise self._erro(
+                429, "muitas-requisicoes", "Muitas requisições", "Tente de novo mais tarde.", None, espera
+            )
+        chave = self._achar_conta(login)
+        conta = self._contas().get(chave) if chave else None
+        if conta is None or not conta["ativa"] or conta["senha"] != _resumo(senha):
+            falhas = self._secao("falhas_login")
+            falhas[chave_login] = falhas.get(chave_login, 0) + 1
+            if falhas[chave_login] >= self.TENTATIVAS_LOGIN:
+                falhas[chave_login] = 0
+                bloqueios[chave_login] = agora + timedelta(seconds=self.BLOQUEIO_LOGIN_S)
+            raise self._erro(401, "nao-autenticado", "Não autenticado", "Credenciais inválidas.")
+        self._secao("falhas_login").pop(chave_login, None)
+        desafio = self._desafio("2fa", chave)
+        desafio["email_mascarado"] = conta["email_mascarado"]
+        return {"etapa": "2fa", "desafio": desafio}
+
+    def auth_verificar_2fa(self, desafio_id: str, codigo: str) -> Tokens:
+        """Código fictício certo → tokens de uma sessão simulada da conta."""
+        dados = self._conferir_codigo(desafio_id, codigo, "2fa")
+        conta = self._contas()[dados["conta"]]
+        tokens = self.entrar_como(conta["perfil"])
+        tokens["access_token"] = f"{tokens['access_token']}.{uuid.uuid4().hex}"
+        self._secao("sessoes")[tokens["access_token"]] = {
+            "conta": dados["conta"],
+            "nome_exibicao": conta["nome_exibicao"],
+            "email_mascarado": conta["email_mascarado"],
+            "aceite_pendente": conta["aceite_pendente"],
+        }
+        return tokens
+
+    def auth_iniciar_recuperacao_senha(self, login: str) -> DesafioCodigo:
+        """202 sempre, exista ou não a conta (sem enumeração)."""
+        if not 5 <= len(login.strip()) <= 254:
+            self._recusar_422([{"campo": "login", "mensagem": "Digite seu CPF ou e-mail."}])
+        return self._desafio("recuperacao", self._achar_conta(login))
+
+    def auth_redefinir_senha(self, desafio_id: str, codigo: str, nova_senha: str) -> None:
+        """Troca a senha da conta e encerra as sessões dela."""
+        self._recusar_422(self._erros_senha(nova_senha, "nova_senha"))
+        dados = self._conferir_codigo(desafio_id, codigo, "recuperacao")
+        self._contas()[dados["conta"]]["senha"] = _resumo(nova_senha)
+        sessoes = self._secao("sessoes")
+        for token in [t for t, s in sessoes.items() if s["conta"] == dados["conta"]]:
+            del sessoes[token]
+
+    def _consentimentos(self, versao: str | None = None) -> list[Consentimento]:
+        return [
+            {
+                "id": f"00000000-0000-4000-9000-00000000000{indice}",
+                "tipo": tipo,  # type: ignore[typeddict-item]
+                "versao": versao or vigente,
+                "aceito_em": "2026-12-01T13:00:00Z",
+                "revogado_em": None,
+            }
+            for indice, (tipo, vigente) in enumerate(self.VERSOES_VIGENTES.items(), start=1)
+        ]
+
+    def titular_listar_consentimentos(self) -> list[Consentimento]:
+        """Consentimentos fictícios: versão "1.0" enquanto o aceite estiver pendente, senão as vigentes."""
+        self._perfil()
+        sessao = self._secao("sessoes").get(self._token())
+        return self._consentimentos("1.0" if sessao and sessao["aceite_pendente"] else None)
+
+    def titular_aceitar_termos(self, aceite: AceiteTermos) -> list[Consentimento]:
+        """Registra o aceite das versões vigentes; versão diferente → 409."""
+        self._perfil()
+        enviadas = {
+            "termo_uso": aceite["termo_uso_versao"],
+            "politica_privacidade": aceite["politica_privacidade_versao"],
+        }
+        if enviadas != self.VERSOES_VIGENTES:
+            raise self._erro(409, "conflito", "Conflito", "As versões aceitas não são as vigentes.")
+        sessao = self._secao("sessoes").get(self._token())
+        if sessao:
+            sessao["aceite_pendente"] = False
+            self._contas()[sessao["conta"]]["aceite_pendente"] = False
+        return self._consentimentos()
 
 
 # ------------------------------------------------------------------ fábrica
@@ -659,15 +1153,17 @@ def criar_cliente(
     trava: threading.Lock | None = None,
     ao_registrar_correlacao: AoRegistrarCorrelacao | None = None,
     ambiente: Mapping[str, str] | None = None,
+    estado_mock: EstadoMock | None = None,
 ) -> ClienteMock | ClienteHttp:
     """Cliente certo para o ambiente: `ClienteMock` com `MOCK=1`, senão `ClienteHttp` em `API_URL`.
 
     `obter_tokens` lê os tokens da sessão a cada chamada; `trava` é a trava de refresh da sessão.
+    `estado_mock` só é usado pelo `ClienteMock` (contas, desafios e sessões simulados).
     """
     env = os.environ if ambiente is None else ambiente
     obter = obter_tokens or (lambda: None)
     if modo_mock(env):
-        return ClienteMock(obter(), ao_registrar_correlacao=ao_registrar_correlacao)
+        return ClienteMock(obter(), ao_registrar_correlacao=ao_registrar_correlacao, estado=estado_mock)
     return ClienteHttp(
         url_da_api(env),
         obter,

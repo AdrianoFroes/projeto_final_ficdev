@@ -184,6 +184,7 @@ PAGINAS: tuple[DefinicaoPagina, ...] = (
 POR_ARQUIVO: dict[str, DefinicaoPagina] = {p.arquivo: p for p in PAGINAS}
 POR_URL: dict[str, DefinicaoPagina] = {p.url_path: p for p in PAGINAS}
 AJUDA = POR_URL["ajuda"]
+ENTRAR = POR_URL["entrar"]
 NOTIFICACOES = POR_URL["notificacoes"]
 
 
