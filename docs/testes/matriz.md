@@ -412,3 +412,12 @@ Testes em `tests/unit/test_ia_registro_postgres.py` (banco falso) e `tests/integ
 | `gerar_dicionario` usa o texto (campos, pendências, descrição insuficiente) | `test_complementacao_preenche_campo_e_tira_a_pendencia`, `test_complementacao_mais_nova_vence_a_antiga_e_a_descricao`, `test_complementacao_conta_como_texto_do_solicitante` | Passou | 2026-12-14 |
 | Classificação considera o texto | `test_complementacao_entra_na_classificacao_por_palavras` | Passou | 2026-12-14 |
 | Delimitado como não confiável e mascarado (regra 6) | `test_complementacao_vai_ao_llm_delimitada_e_mascarada` (fechamento falso neutralizado, CPF fora do envio) | Passou | 2026-12-14 |
+
+## Issue #61: calibração da recusa indevida (rag_resposta@0.2.0)
+
+| Critério | Teste / evidência | Resultado | Data |
+|---|---|---|---|
+| Motivo de cada recusa no relatório (MD e JSON) | `test_motivo_de_cada_recusa_no_relatorio`, `test_script_ponta_a_ponta_com_cliente_falso` | Passou | 2026-12-14 |
+| Prompt 0.2.0 é a versão atual, com resposta direta/parcial e recusa sem o dado central | `tests/unit/test_ia_prompts_rag_resposta.py` | Passou | 2026-12-14 |
+| Resposta parcial citada passa na verificação; sem citação continua "não encontrei" | `test_resposta_parcial_citada_e_aceita`, `test_resposta_sem_citacao_valida_vira_nao_encontrei` | Passou | 2026-12-14 |
+| Recusa correta e fidelidade não pioram; recusa indevida cai | Rodada `--real` com o prompt 0.2.0 (`docs/evidencias/avaliacao/2026-12-14-real-v0.2.0.md`): recusa correta 1,00 (10/10), fidelidade 1,00 (8/8), recusa indevida 0,40 → 0,20 | Passou | 2026-12-14 |
