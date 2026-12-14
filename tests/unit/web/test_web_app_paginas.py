@@ -42,6 +42,11 @@ def abrir(perfil: str | None = None) -> AppTest:
     return at.run()
 
 
+def css_da_pagina(at: AppTest) -> str:
+    """O bloco <style> do design system (a página também tem o HTML da marca, #121)."""
+    return next(h.value for h in at.html if h.value.startswith("<style>"))
+
+
 def links_da_barra(at: AppTest) -> list[str]:
     return [p.value for p in at.sidebar.page_link]
 
@@ -210,7 +215,7 @@ def test_s20_grava_preferencias_na_sessao_e_na_url():
         True,
         True,
     )
-    css = at.html[0].value
+    css = css_da_pagina(at)
     assert "html{font-size:125%;}" in css
     assert "@media (prefers-contrast: more)" not in css  # contraste ligado de vez
     # Troca de página: a sessão mantém as escolhas
@@ -230,7 +235,7 @@ def test_s20_rele_a_url_no_recarregamento():
     assert at.toggle(key="s20_contraste").value is True
     assert at.toggle(key="s20_voz").value is True
     assert at.toggle(key="s20_completa").value is False
-    assert "html{font-size:150%;}" in at.html[0].value
+    assert "html{font-size:150%;}" in css_da_pagina(at)
 
 
 def test_s20_url_invalida_vira_padrao():

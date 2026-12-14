@@ -42,3 +42,13 @@ button[kind="primary"],
   border: 2px solid var(--sx-borda) !important;
   background-color: var(--sx-fundo) !important;
 }
+
+/* Faixa de protótipo e logo no alto contraste: borda preta inteira e logo sempre sobre branco. */
+.sx-faixa-prototipo {
+  border: 2px solid var(--sx-borda) !important;
+  border-left-width: 0.375rem !important;
+}
+.sx-marca {
+  background: #ffffff !important;
+  border: 2px solid var(--sx-borda);
+}

@@ -80,3 +80,29 @@ section.main {
     border: 1px solid ButtonText !important;
   }
 }
+
+/* Marca (manual do Governo de MT, #121): logo sobre fundo branco, com área de proteção, sem
+   distorcer nem recolorir; a largura nunca passa da barra lateral. */
+.sx-marca {
+  background: #ffffff;
+  padding: 0.75rem;
+  border-radius: var(--sx-raio);
+  line-height: 0;
+}
+.sx-marca img {
+  display: block;
+  max-width: 100%;
+  min-width: 57px; /* = LARGURA_MINIMA_MANUAL_PX em componentes/marca.py (mínimo do manual) */
+  height: auto;
+}
+
+/* Faixa de protótipo: texto, borda e fundo de atenção (nunca só cor; contraste >= 4,5:1). */
+.sx-faixa-prototipo {
+  background: var(--sx-fundo-atencao);
+  color: var(--sx-texto);
+  border-left: 0.375rem solid var(--sx-atencao);
+  border-radius: var(--sx-raio);
+  padding: 0.5rem 0.75rem;
+  font-family: var(--sx-fonte);
+  font-size: var(--sx-tipo-corpo);
+}

@@ -17,20 +17,20 @@ NORMAL: dict[str, str] = {
     "texto_suave": "#4A5563",
     "fundo": "#FFFFFF",
     "fundo_secundario": "#F1F4F8",
-    "primaria": "#1F4E79",
+    "primaria": "#232C77",  # azul institucional do manual de marca (C100 M90 Y0 K20, Pantone 2758C)
     "texto_sobre_primaria": "#FFFFFF",
-    "link": "#1F4E79",
+    "link": "#232C77",
     "borda": "#6B7785",
     "foco": "#0B57D0",
     "sucesso": "#1B6B3A",
     "atencao": "#8A4B00",
     "erro": "#B3261E",
-    "info": "#1F4E79",
+    "info": "#232C77",
     "neutro": "#4A5563",
     "fundo_sucesso": "#E8F0EB",
     "fundo_atencao": "#F3EDE6",
     "fundo_erro": "#F7E9E8",
-    "fundo_info": "#E9EDF2",
+    "fundo_info": "#E9EAF3",
     "fundo_neutro": "#EEF1F4",
 }
 
@@ -40,15 +40,15 @@ ALTO_CONTRASTE: dict[str, str] = {
     "texto_suave": "#262626",
     "fundo": "#FFFFFF",
     "fundo_secundario": "#F2F2F2",
-    "primaria": "#00305C",
+    "primaria": "#141A5C",
     "texto_sobre_primaria": "#FFFFFF",
-    "link": "#00305C",
+    "link": "#141A5C",
     "borda": "#000000",
     "foco": "#0000CC",
     "sucesso": "#0B4F26",
     "atencao": "#5C3200",
     "erro": "#8C0000",
-    "info": "#00305C",
+    "info": "#141A5C",
     "neutro": "#262626",
     "fundo_sucesso": "#FFFFFF",
     "fundo_atencao": "#FFFFFF",
@@ -71,6 +71,9 @@ TIPOGRAFIA: dict[str, str] = {
     "subtitulo": "1.25rem",
     "titulo": "1.75rem",
 }
+# Tipografia secundária do manual de marca (Calibri), com equivalentes de sistema: nenhuma fonte é
+# baixada de fora. Carlito tem as mesmas métricas da Calibri (Linux).
+FONTE: str = "Calibri, Carlito, Segoe UI, Arial, sans-serif"
 RAIO: str = "0.5rem"
 FOCO_ESPESSURA: str = "3px"
 FOCO_DESLOCAMENTO: str = "2px"
