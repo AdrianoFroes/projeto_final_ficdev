@@ -32,6 +32,11 @@ def _selo(rotulo: RotuloVisual) -> None:
     st.badge(rotulo.texto, icon=rotulo.icone, color=_COR_BADGE[rotulo.cor])
 
 
+def mostrar_selo_situacao(situacao: str, publico: Publico = "solicitante") -> None:
+    """Só o selo (ícone + texto), sem a frase de apoio: para linhas de lista e tabela."""
+    _selo(rotulo_situacao(situacao, publico))
+
+
 def mostrar_situacao(
     situacao: str, publico: Publico = "solicitante", prazo_complementacao: date | None = None
 ) -> None:

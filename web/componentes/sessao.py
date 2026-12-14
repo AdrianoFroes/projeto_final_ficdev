@@ -22,6 +22,20 @@ Chaves documentadas (todas definidas aqui; nenhuma outra parte da web inventa ch
 | `campos_a_limpar` | Campos a esvaziar no começo da próxima execução (ex.: senha depois de um 401). |
 | `cadastro_*`, `entrar_*`, `recuperar_*`, `aceite_*` | Campos de S02–S07 (CPF e senhas saem ao fim). |
 | `s20_*` | valores dos controles do painel de acessibilidade. |
+| `catalogo_servicos` | `GET /v1/servicos` lido uma vez por sessão (nome do serviço nas listas, S13). |
+| `lista_filtro`, `lista_pagina` | Filtro (`st.segmented_control`) e página da S15. |
+| `nova_etapa`, `_erros`, `_aviso` | Etapas da S13 (`formulario`, `revisao`) e erros por campo. |
+| `nova_chave`, `nova_corpo_tentado` | `Idempotency-Key` da S13 (criada ao abrir) e o último corpo enviado. |
+| `nova_protocolo_origem` | Protocolo `cancelada_por_decurso` reaberto pela S16 (RN03). |
+| `nova_criada` | `SolicitacaoDetalhe` do 201: mostra a S14 até "Abrir outra solicitação". |
+| `nova_anexos`, `nova_upload_n`, `nova_erros_anexo` | Documentos enviados na S13 (`documentos.py`). |
+| `complementar_protocolo`, `_chave`, `_erros` | S17: protocolo aberto e `Idempotency-Key` (nova ao abrir). |
+| `complementar_anexos`, `_upload_n`, `_erros_anexo` | Documentos enviados na S17. |
+| `detalhe_aviso` | Aviso do topo da S16/S17 (ex.: 409 depois de cancelar ou complementar). |
+| `detalhe_arquivos`, `detalhe_arquivos_protocolo` | Bytes de "Baixar ‹nome›", só do protocolo aberto. |
+| `nova_servico`, `nova_descricao`, `nova_campo_*` | Campos da S13. |
+| `complementar_texto`, `complementar_campo_*` | Campos da S17. |
+| `rascunho_<campo>` | Cópia do campo acima (o Streamlit apaga o valor do campo ao trocar de página; AC-17). |
 
 As permissões são lidas UMA vez, no login (`iniciar`), e guardadas em `sessao_usuario`; o menu não
 chama `GET /v1/auth/eu` a cada execução. Mudança de papel vale a partir do próximo login.
@@ -35,8 +49,9 @@ from __future__ import annotations
 import contextlib
 import os
 import threading
+import uuid
 from collections.abc import Mapping
-from typing import Literal, NotRequired, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict
 
 import streamlit as st
 from cliente_api import (
@@ -44,6 +59,7 @@ from cliente_api import (
     ClienteHttp,
     ClienteMock,
     ErroApi,
+    Servico,
     Tokens,
     UsuarioSessao,
     criar_cliente,
@@ -61,6 +77,8 @@ CHAVE_INTENCAO = "intencao_pos_login"
 CHAVE_CAMPOS_A_LIMPAR = "campos_a_limpar"
 CHAVE_TERMOS = "termos_vigentes"
 CHAVE_TRAVA_REFRESH = "sessao_trava_refresh"
+CHAVE_CATALOGO = "catalogo_servicos"
+PREFIXO_RASCUNHO = "rascunho_"
 
 # Protege só a CRIAÇÃO da trava de cada sessão (setdefault do session_state não é atômico).
 _CRIACAO_TRAVA = threading.Lock()
@@ -208,6 +226,55 @@ def guardar_intencao(acao: AcaoIntencao, servico: str, pergunta: str | None = No
     if pergunta:
         intencao["pergunta"] = pergunta
     st.session_state[CHAVE_INTENCAO] = intencao
+
+
+def catalogo_servicos() -> list[Servico]:
+    """Catálogo de `GET /v1/servicos`, lido uma vez por sessão. Levanta `ErroApi` (nada fica guardado)."""
+    if CHAVE_CATALOGO not in st.session_state:
+        st.session_state[CHAVE_CATALOGO] = cliente().listar_servicos()
+    return st.session_state[CHAVE_CATALOGO]
+
+
+def restaurar_rascunho(chave: str) -> None:
+    """Chame ANTES de desenhar o campo `chave`: devolve o texto guardado em `rascunho_<chave>`.
+
+    O Streamlit apaga o valor de um campo quando a pessoa troca de página; a cópia guardada por
+    `guardar_rascunho` volta ao campo (wireframes §1.5, item 14, AC-17).
+    """
+    copia = PREFIXO_RASCUNHO + chave
+    if chave not in st.session_state and copia in st.session_state:
+        st.session_state[chave] = st.session_state[copia]
+
+
+def guardar_rascunho(chave: str, valor: object) -> None:
+    """Chame DEPOIS de desenhar o campo `chave`, com o valor dele."""
+    st.session_state[PREFIXO_RASCUNHO + chave] = valor
+
+
+def chave_idempotencia(prefixo: str, corpo: Mapping[str, Any]) -> str:
+    """`Idempotency-Key` da tela `prefixo` (`<prefixo>_chave`), criada ao abrir o formulário.
+
+    Repetir o MESMO corpo (ex.: depois de um 5xx ou de um 409 `em-andamento`) usa a mesma chave, e a
+    API devolve o que já criou. Corpo diferente (a pessoa voltou e editou) é outra intenção e ganha
+    chave nova, senão a API responderia 409 (contrato `IdempotencyKey`).
+    """
+    chave, tentado = f"{prefixo}_chave", f"{prefixo}_corpo_tentado"
+    if st.session_state.get(tentado) not in (None, dict(corpo)):
+        st.session_state[chave] = str(uuid.uuid4())
+    st.session_state[tentado] = dict(corpo)
+    return st.session_state.setdefault(chave, str(uuid.uuid4()))
+
+
+def rascunho(chave: str) -> Any:
+    """Último valor guardado do campo `chave` (vale mesmo numa etapa em que o campo não aparece)."""
+    return st.session_state.get(PREFIXO_RASCUNHO + chave, st.session_state.get(chave))
+
+
+def apagar_rascunhos(prefixo: str) -> None:
+    """Apaga as cópias guardadas dos campos que começam com `prefixo` e agenda a limpeza dos campos."""
+    for chave in [str(c) for c in st.session_state if str(c).startswith(PREFIXO_RASCUNHO + prefixo)]:
+        del st.session_state[chave]
+        agendar_limpeza(chave.removeprefix(PREFIXO_RASCUNHO))
 
 
 def agendar_limpeza(*chaves: str) -> None:

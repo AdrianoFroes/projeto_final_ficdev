@@ -38,7 +38,7 @@ from collections.abc import Callable, Mapping, MutableMapping
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, ClassVar, Literal, NotRequired, Protocol, TypedDict
+from typing import Any, ClassVar, Literal, NotRequired, Protocol, TypedDict, get_args
 from urllib.parse import urlsplit
 
 import httpx
@@ -207,6 +207,143 @@ class PaginaNotificacoes(TypedDict):
     nao_lidas: int
 
 
+# -- solicitações e anexos (RF01, RF02, RF19). O solicitante só recebe a `SituacaoPublica` (ADR-006).
+SituacaoPublica = Literal[
+    "recebida",
+    "em_processamento",
+    "aguardando_complementacao",
+    "respondida",
+    "cancelada",
+    "cancelada_por_decurso",
+]
+SITUACOES_PUBLICAS: tuple[str, ...] = get_args(SituacaoPublica)
+# Schema `TipoArquivo` (lista permitida do RF02).
+TIPOS_ARQUIVO: tuple[str, ...] = (
+    "application/pdf",
+    "image/png",
+    "image/jpeg",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/csv",
+    "application/json",
+    "audio/mpeg",
+    "audio/wav",
+    "audio/mp4",
+    "audio/webm",
+    "audio/ogg",
+)
+TAMANHO_MAXIMO_ANEXO = 4_194_304  # bytes (schema `Anexo.tamanho_bytes`, ADR-002)
+
+
+class Anexo(TypedDict):
+    """Schema `Anexo` (resposta de `POST /v1/anexos` e item de `SolicitacaoDetalhe.anexos`)."""
+
+    id: str
+    nome_arquivo: str
+    tipo: str
+    tamanho_bytes: int
+    sha256: str
+    criado_em: str
+    protocolo: NotRequired[str | None]
+    situacao_extracao: NotRequired[str]
+
+
+class Citacao(TypedDict):
+    """Schema `Citacao` (fonte verificada da resposta publicada)."""
+
+    indice: int
+    documento_id: str
+    titulo: str
+    url: str
+    trecho: str
+    data_acesso: str
+    chunk_id: NotRequired[str]
+    pagina: NotRequired[int | None]
+    revogado: NotRequired[bool]
+
+
+class PendenciaPublica(TypedDict):
+    """Schema `PendenciaPublica`: nunca `FUNDAMENTACAO_INSUFICIENTE` (interna, RN06)."""
+
+    codigo: str
+    descricao: str
+    prazo: NotRequired[str | None]
+    fonte_prazo: NotRequired[FonteDocumento | None]
+    prazo_interno_simulacao: NotRequired[bool]
+
+
+class EventoLinhaTempoPublico(TypedDict):
+    """Schema `EventoLinhaTempoPublico` (já agrupado pela API, só com a situação pública)."""
+
+    situacao: SituacaoPublica
+    quando: str
+    descricao_publica: NotRequired[str]
+
+
+class RespostaPublicada(TypedDict):
+    """Schema `RespostaPublicada`: só os campos públicos da versão aprovada (RF10)."""
+
+    protocolo: str
+    categoria: str
+    minuta_resposta: str
+    fontes: list[Citacao]
+    versao: int
+    publicada_em: str
+    pendencias: NotRequired[list[PendenciaPublica]]
+
+
+class SolicitacaoResumo(TypedDict):
+    """Schema `SolicitacaoResumo` (visão do solicitante, sem estado interno)."""
+
+    protocolo: str
+    servico: str
+    situacao: SituacaoPublica
+    criada_em: str
+    prazo: NotRequired[str | None]
+    atualizada_em: NotRequired[str]
+
+
+class SolicitacaoDetalhe(SolicitacaoResumo):
+    """Schema `SolicitacaoDetalhe`. `resposta` só existe em `respondida` (RF10, RN08)."""
+
+    descricao: str
+    anexos: list[Anexo]
+    linha_do_tempo: list[EventoLinhaTempoPublico]
+    pendencias: list[PendenciaPublica]
+    campos: NotRequired[dict[str, Any]]
+    mensagem_complementacao: NotRequired[str | None]
+    protocolo_origem: NotRequired[str | None]
+    resposta: NotRequired[RespostaPublicada | None]
+
+
+class SolicitacaoEntrada(TypedDict):
+    """Schema `SolicitacaoEntrada` (corpo de `POST /v1/solicitacoes`)."""
+
+    servico: str
+    descricao: str
+    campos: NotRequired[dict[str, Any]]
+    anexo_ids: NotRequired[list[str]]
+    conversa_id: NotRequired[str | None]
+    protocolo_origem: NotRequired[str | None]
+
+
+class ComplementacaoEntrada(TypedDict, total=False):
+    """Schema `ComplementacaoEntrada` (pelo menos um campo: `minProperties: 1`)."""
+
+    texto: str
+    campos: dict[str, Any]
+    anexo_ids: list[str]
+
+
+class PaginaSolicitacoes(TypedDict):
+    """Resposta 200 de `GET /v1/solicitacoes` (`Paginacao` de `SolicitacaoResumo`)."""
+
+    itens: list[SolicitacaoResumo]
+    total: int
+    pagina: int
+    por_pagina: int
+
+
 # ------------------------------------------------------------------ erro RFC 7807
 _MENSAGENS_POR_TIPO = {
     "sem-permissao": "Você não tem acesso a esta área. Se precisar, fale com o administrador.",
@@ -224,6 +361,8 @@ _MENSAGENS_POR_TIPO = {
     "tipo-arquivo-nao-permitido": (
         "Este tipo de arquivo não é aceito. Use PDF, imagem (PNG/JPG), Word, Excel, CSV, JSON ou áudio."
     ),
+    # 409 da mesma Idempotency-Key enquanto a 1ª chamada roda (contrato `IdempotencyKey`; S13).
+    "em-andamento": "Ainda estamos registrando. Não feche esta página.",
 }
 _MENSAGENS_POR_STATUS = {
     401: "Sua sessão terminou. Entre de novo para continuar: o que você digitou nesta página foi guardado.",
@@ -423,6 +562,43 @@ class ClienteApi(Protocol):
         """`POST /v1/meus-dados/consentimentos` (`conta:propria`): 201; 409 se a versão não é a vigente."""
         ...
 
+    # -- solicitações e anexos (`solicitacao:propria`). Nunca `/v1/revisao/*` (RF19).
+    def solicitacoes_listar_minhas(
+        self, situacoes: list[str] | None = None, pagina: int = 1, por_pagina: int = 20
+    ) -> PaginaSolicitacoes:
+        """`GET /v1/solicitacoes`: só as do usuário, `criada_em` desc; filtro só com `SituacaoPublica`."""
+        ...
+
+    def solicitacoes_criar(self, entrada: SolicitacaoEntrada, chave_idempotencia: str) -> SolicitacaoDetalhe:
+        """`POST /v1/solicitacoes` com `Idempotency-Key`: 201 (ou 200 repetido); 422 descrição curta."""
+        ...
+
+    def solicitacoes_obter(self, protocolo: str) -> SolicitacaoDetalhe:
+        """`GET /v1/solicitacoes/{protocolo}`: 404 para protocolo de outra pessoa (não revela existência)."""
+        ...
+
+    def solicitacoes_complementar(
+        self, protocolo: str, entrada: ComplementacaoEntrada, chave_idempotencia: str
+    ) -> SolicitacaoDetalhe:
+        """`POST .../complementacao` com `Idempotency-Key`: 409 fora de `aguardando_complementacao`."""
+        ...
+
+    def solicitacoes_cancelar(self, protocolo: str, motivo: str | None = None) -> SolicitacaoDetalhe:
+        """`POST .../cancelamento`: só de `recebida` ou `aguardando_complementacao`; senão 409."""
+        ...
+
+    def anexos_enviar(self, nome_arquivo: str, conteudo: bytes, tipo: str) -> Anexo:
+        """`POST /v1/anexos` (multipart): 413 acima de 4 MB; 422 `tipo-arquivo-nao-permitido`."""
+        ...
+
+    def anexos_excluir(self, anexo_id: str) -> None:
+        """`DELETE /v1/anexos/{anexo_id}`: 409 se o anexo já está numa solicitação."""
+        ...
+
+    def anexos_baixar(self, anexo_id: str) -> bytes:
+        """`GET /v1/anexos/{anexo_id}/conteudo`: o arquivo original."""
+        ...
+
 
 ObterTokens = Callable[[], Tokens | None]
 GuardarTokens = Callable[[Tokens | None], None]
@@ -441,6 +617,26 @@ def _tokens_validos(dados: Any) -> bool:
         and _CHAVES_TOKENS.issubset(dados)
         and all(isinstance(dados[c], str) and dados[c] for c in ("access_token", "refresh_token"))
     )
+
+
+_PADRAO_PROTOCOLO = re.compile(r"^SEPLAG-\d{4}-\d{6}$")
+
+
+def protocolo_valido(protocolo: str | None) -> bool:
+    """True se o texto segue o schema `Protocolo` (`SEPLAG-AAAA-NNNNNN`)."""
+    return bool(protocolo) and _PADRAO_PROTOCOLO.fullmatch(protocolo or "") is not None
+
+
+def _protocolo(protocolo: str) -> str:
+    """Protocolo que vai no caminho da URL: só no formato do contrato (nada de `../` vindo da URL)."""
+    if not protocolo_valido(protocolo):
+        raise ValueError("Protocolo fora do formato SEPLAG-AAAA-NNNNNN.")
+    return protocolo
+
+
+def _uuid(valor: str) -> str:
+    """Id de anexo que vai no caminho da URL: só UUID."""
+    return str(uuid.UUID(valor))
 
 
 # ------------------------------------------------------------------ cliente HTTP real
@@ -494,16 +690,25 @@ class ClienteHttp:
         params: Mapping[str, Any] | None,
         corpo: Any,
         tokens: Tokens | None,
+        extras: Mapping[str, str] | None = None,
+        arquivos: Mapping[str, tuple[str, bytes, str]] | None = None,
     ) -> tuple[httpx.Response, str]:
         correlation_id = str(uuid.uuid4())
-        cabecalhos = {"X-Correlation-ID": correlation_id, "Accept": "application/json"}
+        cabecalhos = {"X-Correlation-ID": correlation_id, "Accept": "application/json", **(extras or {})}
         if tokens:
             cabecalhos["Authorization"] = f"Bearer {tokens['access_token']}"
         try:
             with httpx.Client(
                 base_url=self._url_base, timeout=self._timeout, transport=self._transporte
             ) as http:
-                resposta = http.request(metodo, caminho, params=params, json=corpo, headers=cabecalhos)
+                resposta = http.request(
+                    metodo,
+                    caminho,
+                    params=params,
+                    json=None if arquivos else corpo,
+                    files=arquivos,
+                    headers=cabecalhos,
+                )
         except httpx.HTTPError as erro:
             logger.warning(
                 "api_sem_resposta",
@@ -577,16 +782,25 @@ class ClienteHttp:
         params: Mapping[str, Any] | None = None,
         corpo: Any = None,
         autenticado: bool = True,
+        cabecalhos: Mapping[str, str] | None = None,
+        arquivos: Mapping[str, tuple[str, bytes, str]] | None = None,
+        bruto: bool = False,
     ) -> Any:
-        """Faz a chamada e devolve o JSON (ou None em 204). Erro HTTP vira `ErroApi`."""
+        """Faz a chamada e devolve o JSON (ou None em 204). Erro HTTP vira `ErroApi`.
+
+        `cabecalhos` vai junto (ex.: `Idempotency-Key`, a MESMA na repetição depois do refresh);
+        `arquivos` manda `multipart/form-data`; `bruto=True` devolve os bytes da resposta (download).
+        """
         tokens = self._obter_tokens() if autenticado else None
-        resposta, enviado = self._enviar(metodo, caminho, params=params, corpo=corpo, tokens=tokens)
+        extras = {**(cabecalhos or {}), **({"Accept": "*/*"} if bruto else {})}
+        envio = {"params": params, "corpo": corpo, "extras": extras, "arquivos": arquivos}
+        resposta, enviado = self._enviar(metodo, caminho, tokens=tokens, **envio)
         if resposta.status_code == 401 and tokens and self._renovar(tokens):
-            resposta, enviado = self._enviar(
-                metodo, caminho, params=params, corpo=corpo, tokens=self._obter_tokens()
-            )
+            resposta, enviado = self._enviar(metodo, caminho, tokens=self._obter_tokens(), **envio)
         if resposta.status_code >= 400:
             raise ErroApi.de_resposta(resposta, enviado)
+        if bruto:
+            return resposta.content
         if resposta.status_code == 204 or not resposta.content:
             return None
         return resposta.json()
@@ -662,6 +876,53 @@ class ClienteHttp:
     def titular_aceitar_termos(self, aceite: AceiteTermos) -> list[Consentimento]:
         """`POST /v1/meus-dados/consentimentos`."""
         return self._requisitar("POST", "/v1/meus-dados/consentimentos", corpo=dict(aceite))
+
+    # -- solicitações e anexos
+    def solicitacoes_listar_minhas(
+        self, situacoes: list[str] | None = None, pagina: int = 1, por_pagina: int = 20
+    ) -> PaginaSolicitacoes:
+        """`GET /v1/solicitacoes` (`situacao` repetido: `style: form`, `explode: true`)."""
+        params: dict[str, Any] = {"pagina": pagina, "por_pagina": por_pagina}
+        if situacoes:
+            params["situacao"] = list(situacoes)
+        return self._requisitar("GET", "/v1/solicitacoes", params=params)
+
+    def solicitacoes_criar(self, entrada: SolicitacaoEntrada, chave_idempotencia: str) -> SolicitacaoDetalhe:
+        """`POST /v1/solicitacoes` com `Idempotency-Key`."""
+        cabecalhos = {"Idempotency-Key": chave_idempotencia}
+        return self._requisitar("POST", "/v1/solicitacoes", corpo=dict(entrada), cabecalhos=cabecalhos)
+
+    def solicitacoes_obter(self, protocolo: str) -> SolicitacaoDetalhe:
+        """`GET /v1/solicitacoes/{protocolo}`."""
+        return self._requisitar("GET", f"/v1/solicitacoes/{_protocolo(protocolo)}")
+
+    def solicitacoes_complementar(
+        self, protocolo: str, entrada: ComplementacaoEntrada, chave_idempotencia: str
+    ) -> SolicitacaoDetalhe:
+        """`POST /v1/solicitacoes/{protocolo}/complementacao` com `Idempotency-Key`."""
+        return self._requisitar(
+            "POST",
+            f"/v1/solicitacoes/{_protocolo(protocolo)}/complementacao",
+            corpo=dict(entrada),
+            cabecalhos={"Idempotency-Key": chave_idempotencia},
+        )
+
+    def solicitacoes_cancelar(self, protocolo: str, motivo: str | None = None) -> SolicitacaoDetalhe:
+        """`POST /v1/solicitacoes/{protocolo}/cancelamento` (corpo opcional com `motivo`)."""
+        corpo = {"motivo": motivo} if motivo else {}
+        return self._requisitar("POST", f"/v1/solicitacoes/{_protocolo(protocolo)}/cancelamento", corpo=corpo)
+
+    def anexos_enviar(self, nome_arquivo: str, conteudo: bytes, tipo: str) -> Anexo:
+        """`POST /v1/anexos` (`multipart/form-data`, campo `arquivo`)."""
+        return self._requisitar("POST", "/v1/anexos", arquivos={"arquivo": (nome_arquivo, conteudo, tipo)})
+
+    def anexos_excluir(self, anexo_id: str) -> None:
+        """`DELETE /v1/anexos/{anexo_id}`."""
+        self._requisitar("DELETE", f"/v1/anexos/{_uuid(anexo_id)}")
+
+    def anexos_baixar(self, anexo_id: str) -> bytes:
+        """`GET /v1/anexos/{anexo_id}/conteudo` (bytes do arquivo original)."""
+        return self._requisitar("GET", f"/v1/anexos/{_uuid(anexo_id)}/conteudo", bruto=True)
 
 
 # ------------------------------------------------------------------ cliente MOCK
@@ -1118,6 +1379,229 @@ class ClienteMock:
             sessao["aceite_pendente"] = False
             self._contas()[sessao["conta"]]["aceite_pendente"] = False
         return self._consentimentos()
+
+    # -- solicitações e anexos (estado em `estado["solicitacoes"]`, `["anexos"]`, `["idempotencia"]`)
+    PRIMEIRO_PROTOCOLO_NOVO = 500  # protocolos criados no MOCK: SEPLAG-AAAA-000500 em diante
+    _SITUACOES_CANCELAVEIS = frozenset({"recebida", "aguardando_complementacao"})
+    _CAMPOS_RESUMO = ("protocolo", "servico", "situacao", "prazo", "criada_em", "atualizada_em")
+
+    @staticmethod
+    def _conteudo_ficticio(nome: str) -> bytes:
+        return f"Documento FICTICIO do prototipo: {nome}".encode()
+
+    def _guardar_anexo(self, perfil: str, anexo: dict[str, Any], conteudo: bytes) -> Anexo:
+        anexo.update(tamanho_bytes=len(conteudo), sha256=hashlib.sha256(conteudo).hexdigest())
+        anexo.setdefault("situacao_extracao", "pendente")
+        anexo.setdefault("protocolo", None)
+        self._secao("anexos")[anexo["id"]] = {"dono": perfil, "dados": anexo, "conteudo": conteudo}
+        return anexo  # type: ignore[return-value]
+
+    def _solicitacoes(self, perfil: str) -> list[dict[str, Any]]:
+        """Solicitações do perfil (semeadas de `web/mock/solicitacoes.json` na primeira vez)."""
+        todas = self._secao("solicitacoes")
+        if perfil not in todas:
+            dados = _mock("solicitacoes.json")
+            if perfil == "solicitante":
+                semente = dados["solicitante"]
+            else:
+                modelo = dados["demais_perfis"]
+                modelo["protocolo"] = f"SEPLAG-2026-{300 + PERFIS.index(perfil):06d}"  # type: ignore[arg-type]
+                semente = [modelo]
+            for solicitacao in semente:
+                solicitacao["anexos"] = [
+                    self._guardar_anexo(perfil, anexo, self._conteudo_ficticio(anexo["nome_arquivo"]))
+                    for anexo in solicitacao["anexos"]
+                ]
+            todas[perfil] = semente
+        return todas[perfil]
+
+    def _achar_solicitacao(self, perfil: str, protocolo: str) -> dict[str, Any]:
+        achada = next((s for s in self._solicitacoes(perfil) if s["protocolo"] == protocolo), None)
+        if achada is None:  # de outra pessoa ou inexistente: mesmo 404 (não revela existência)
+            raise self._erro(404, "nao-encontrado", "Não encontrado", "Solicitação não encontrada.")
+        return achada
+
+    def _anexos_livres(self, perfil: str, anexo_ids: list[str]) -> list[dict[str, Any]]:
+        """Anexos do próprio usuário ainda sem solicitação; qualquer outro → 422 no campo `anexo_ids`."""
+        anexos = self._secao("anexos")
+        escolhidos = []
+        for anexo_id in anexo_ids:
+            guardado = anexos.get(anexo_id)
+            if guardado is None or guardado["dono"] != perfil or guardado["dados"].get("protocolo"):
+                self._recusar_422([{"campo": "anexo_ids", "mensagem": "Envie os documentos de novo."}])
+            escolhidos.append(guardado["dados"])
+        return escolhidos
+
+    def _evento(self, solicitacao: dict[str, Any], situacao: str, texto: str) -> None:
+        quando = _iso(_agora())
+        solicitacao["situacao"] = situacao
+        solicitacao["atualizada_em"] = quando
+        solicitacao["linha_do_tempo"].append(
+            {"situacao": situacao, "quando": quando, "descricao_publica": texto}
+        )
+
+    def _idempotente(self, perfil: str, chave: str, corpo: Mapping[str, Any]) -> str | None:
+        """Protocolo já criado com esta chave e este corpo; mesma chave com outro corpo → 409."""
+        if not 16 <= len(chave or "") <= 64:
+            raise self._erro(400, "requisicao-invalida", "Requisição inválida", "Idempotency-Key inválida.")
+        resumo_corpo = _resumo(json.dumps(corpo, sort_keys=True, ensure_ascii=False))
+        anterior = self._secao("idempotencia").get(f"{perfil}:{chave}")  # chave vale por usuário
+        if anterior is None:
+            return None
+        if anterior["corpo"] != resumo_corpo:
+            raise self._erro(409, "conflito", "Conflito", "Esta chave já foi usada com outro pedido.")
+        return anterior["protocolo"]
+
+    def _lembrar(self, perfil: str, chave: str, corpo: Mapping[str, Any], protocolo: str) -> None:
+        resumo_corpo = _resumo(json.dumps(corpo, sort_keys=True, ensure_ascii=False))
+        self._secao("idempotencia")[f"{perfil}:{chave}"] = {"corpo": resumo_corpo, "protocolo": protocolo}
+
+    def solicitacoes_listar_minhas(
+        self, situacoes: list[str] | None = None, pagina: int = 1, por_pagina: int = 20
+    ) -> PaginaSolicitacoes:
+        """Só as do perfil do token, `criada_em` desc, filtradas pela situação pública."""
+        perfil = self._perfil()
+        todas = sorted(self._solicitacoes(perfil), key=lambda s: s["criada_em"], reverse=True)
+        filtradas = [s for s in todas if not situacoes or s["situacao"] in situacoes]
+        inicio = (pagina - 1) * por_pagina
+        itens = [{c: s[c] for c in self._CAMPOS_RESUMO if c in s} for s in filtradas]
+        return {
+            "itens": itens[inicio : inicio + por_pagina],  # type: ignore[typeddict-item]
+            "total": len(filtradas),
+            "pagina": pagina,
+            "por_pagina": por_pagina,
+        }
+
+    def solicitacoes_criar(self, entrada: SolicitacaoEntrada, chave_idempotencia: str) -> SolicitacaoDetalhe:
+        """Valida como a API (descrição de 20 a 5000, anexos próprios e livres, reabertura) e cria
+        a solicitação em `recebida`. Mesma chave e mesmo corpo devolvem a mesma solicitação."""
+        perfil = self._perfil()
+        anterior = self._idempotente(perfil, chave_idempotencia, entrada)
+        if anterior:
+            return copy.deepcopy(self._achar_solicitacao(perfil, anterior))  # type: ignore[return-value]
+        descricao = entrada.get("descricao") or ""
+        if not 20 <= len(descricao.strip()) <= 5000:
+            mensagem = "Descreva o pedido com pelo menos 20 caracteres."
+            self._recusar_422([{"campo": "descricao", "mensagem": mensagem}])
+        origem = entrada.get("protocolo_origem")
+        if origem:
+            dono = next((s for s in self._solicitacoes(perfil) if s["protocolo"] == origem), None)
+            if dono is None or dono["situacao"] != "cancelada_por_decurso":
+                mensagem = "Este protocolo não pode ser reaberto."
+                self._recusar_422([{"campo": "protocolo_origem", "mensagem": mensagem}])
+        anexos = self._anexos_livres(perfil, list(entrada.get("anexo_ids") or []))
+        numero = self._estado.get("proximo_protocolo", self.PRIMEIRO_PROTOCOLO_NOVO)
+        self._estado["proximo_protocolo"] = numero + 1
+        agora = _iso(_agora())
+        protocolo = f"SEPLAG-{_agora().year}-{numero:06d}"
+        for anexo in anexos:
+            anexo["protocolo"] = protocolo
+        nova: dict[str, Any] = {
+            "protocolo": protocolo,
+            "servico": entrada["servico"],
+            "situacao": "recebida",
+            "prazo": None,
+            "criada_em": agora,
+            "atualizada_em": agora,
+            "descricao": descricao,
+            "campos": dict(entrada.get("campos") or {}),
+            "anexos": anexos,
+            "linha_do_tempo": [
+                {"situacao": "recebida", "quando": agora, "descricao_publica": "Recebemos seu pedido."}
+            ],
+            "pendencias": [],
+            "mensagem_complementacao": None,
+            "protocolo_origem": origem,
+            "resposta": None,
+        }
+        self._solicitacoes(perfil).append(nova)
+        self._lembrar(perfil, chave_idempotencia, entrada, protocolo)
+        return copy.deepcopy(nova)  # type: ignore[return-value]
+
+    def solicitacoes_obter(self, protocolo: str) -> SolicitacaoDetalhe:
+        """Detalhe da própria solicitação; de outro perfil → 404."""
+        return copy.deepcopy(self._achar_solicitacao(self._perfil(), protocolo))  # type: ignore[return-value]
+
+    def solicitacoes_complementar(
+        self, protocolo: str, entrada: ComplementacaoEntrada, chave_idempotencia: str
+    ) -> SolicitacaoDetalhe:
+        """`aguardando_complementacao` → `em_processamento`; fora dela, 409 com `situacao_atual`."""
+        perfil = self._perfil()
+        solicitacao = self._achar_solicitacao(perfil, protocolo)
+        if self._idempotente(perfil, chave_idempotencia, {"protocolo": protocolo, **entrada}):
+            return copy.deepcopy(solicitacao)  # type: ignore[return-value]
+        if solicitacao["situacao"] != "aguardando_complementacao":
+            erro = self._erro(
+                409, "transicao-invalida", "Transição de estado inválida", "Este pedido mudou de situação."
+            )
+            erro.extras["situacao_atual"] = solicitacao["situacao"]
+            raise erro
+        texto = entrada.get("texto")
+        if not entrada or (texto is not None and not 1 <= len(texto) <= 5000):
+            mensagem = "Escreva uma mensagem, preencha um campo ou envie um documento."
+            self._recusar_422([{"campo": "texto", "mensagem": mensagem}])
+        anexos = self._anexos_livres(perfil, list(entrada.get("anexo_ids") or []))
+        for anexo in anexos:
+            anexo["protocolo"] = protocolo
+        solicitacao["anexos"].extend(anexos)
+        solicitacao["campos"] = {**solicitacao.get("campos", {}), **(entrada.get("campos") or {})}
+        solicitacao.update(pendencias=[], mensagem_complementacao=None, prazo=None)
+        self._evento(solicitacao, "em_processamento", "Recebemos sua complementação.")
+        self._lembrar(perfil, chave_idempotencia, {"protocolo": protocolo, **entrada}, protocolo)
+        return copy.deepcopy(solicitacao)  # type: ignore[return-value]
+
+    def solicitacoes_cancelar(self, protocolo: str, motivo: str | None = None) -> SolicitacaoDetalhe:
+        """Só de `recebida` ou `aguardando_complementacao` → `cancelada`; senão 409."""
+        solicitacao = self._achar_solicitacao(self._perfil(), protocolo)
+        if solicitacao["situacao"] not in self._SITUACOES_CANCELAVEIS:
+            erro = self._erro(
+                409, "transicao-invalida", "Transição de estado inválida", "Este pedido mudou de situação."
+            )
+            erro.extras["situacao_atual"] = solicitacao["situacao"]
+            raise erro
+        solicitacao.update(pendencias=[], mensagem_complementacao=None)
+        self._evento(solicitacao, "cancelada", "Você cancelou este pedido.")
+        return copy.deepcopy(solicitacao)  # type: ignore[return-value]
+
+    def anexos_enviar(self, nome_arquivo: str, conteudo: bytes, tipo: str) -> Anexo:
+        """Guarda o arquivo NA MEMÓRIA da sessão. 413 acima de 4 MB; 422 para tipo fora da lista;
+        o mesmo arquivo do mesmo dono devolve o anexo já existente (RN05)."""
+        perfil = self._perfil()
+        if len(conteudo) > TAMANHO_MAXIMO_ANEXO:
+            raise self._erro(413, "muito-grande", "Arquivo muito grande", "O arquivo passa de 4 MB.")
+        if tipo not in TIPOS_ARQUIVO or not conteudo:
+            raise self._erro(
+                422, "tipo-arquivo-nao-permitido", "Tipo de arquivo não permitido", "Tipo não aceito."
+            )
+        sha = hashlib.sha256(conteudo).hexdigest()
+        for guardado in self._secao("anexos").values():
+            if guardado["dono"] == perfil and guardado["dados"]["sha256"] == sha:
+                return copy.deepcopy(guardado["dados"])
+        nome = re.sub(r"[^\w.\- ]", "_", Path(nome_arquivo).name).strip() or "arquivo"
+        anexo = {
+            "id": str(uuid.uuid4()),
+            "nome_arquivo": nome[:200],
+            "tipo": tipo,
+            "criado_em": _iso(_agora()),
+        }
+        return copy.deepcopy(self._guardar_anexo(perfil, anexo, conteudo))
+
+    def _anexo_proprio(self, anexo_id: str) -> dict[str, Any]:
+        guardado = self._secao("anexos").get(anexo_id)
+        if guardado is None or guardado["dono"] != self._perfil():
+            raise self._erro(404, "nao-encontrado", "Não encontrado", "Anexo não encontrado.")
+        return guardado
+
+    def anexos_excluir(self, anexo_id: str) -> None:
+        """Apaga o anexo ainda livre; já ligado a uma solicitação → 409."""
+        guardado = self._anexo_proprio(anexo_id)
+        if guardado["dados"].get("protocolo"):
+            raise self._erro(409, "conflito", "Conflito", "O anexo já faz parte de uma solicitação.")
+        del self._secao("anexos")[anexo_id]
+
+    def anexos_baixar(self, anexo_id: str) -> bytes:
+        """Bytes guardados do anexo (os da semente são um texto FICTÍCIO)."""
+        return self._anexo_proprio(anexo_id)["conteudo"]
 
 
 # ------------------------------------------------------------------ fábrica

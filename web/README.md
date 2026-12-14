@@ -45,6 +45,19 @@ deixa de valer), reenvio antes de 60 s (429), 5 senhas erradas seguidas (429 por
 (422 no campo da senha). O estado da simulação fica em `st.session_state["mock_estado"]`, sem CPF,
 e-mail ou senha em texto.
 
+Para ver as telas de pedido formal (S13–S17, #67) já como cidadão:
+
+```bash
+MOCK=1 MOCK_ENTRAR_COMO=cidadao streamlit run web/Inicio.py
+```
+
+O MOCK tem solicitações FICTÍCIAS (`web/mock/solicitacoes.json`): para o cidadão, uma de cada caso da
+tela (recebida, em análise, precisa da sua ação com pendências e prazo, respondida com resposta e
+fontes, encerrada por falta de complementação e cancelada); para os outros perfis, uma em análise,
+com protocolo próprio (abrir o de outro perfil dá 404). Protocolos criados começam em
+`SEPLAG-AAAA-000500`. Documentos enviados ficam só na memória da sessão (`mock_estado`); a mesma
+`Idempotency-Key` com o mesmo corpo devolve a solicitação já criada, como na API.
+
 Variáveis de ambiente lidas pela web (nenhum segredo):
 
 | Variável | Uso |
@@ -71,6 +84,8 @@ Testes: `pytest tests/unit/web -q` (AppTest, sem navegador e sem rede).
 | `componentes/entrada.py` | Peças de tela de S02–S07: campo com erro no rótulo, resumo de erros, medidor, reenvio e avisos. |
 | `componentes/termos.py` | Termo e política vigentes de `GET /v1/termos/vigentes` (lidos uma vez por sessão): versões do aceite (S02, S07) e leitura (link `https` ou texto em expansor). |
 | `componentes/visual.py`, `situacao.py`, `formulario.py`, `graficos.py` | Componentes base do design system (#19). |
+| `componentes/solicitacoes.py` | Regras puras de S13–S17 (#67): filtros, paginação, datas em Cuiabá, rótulo da pendência, corpo do pedido e da complementação. |
+| `componentes/pedido.py`, `documentos.py` | Peças de tela de S13–S17: nome do serviço, situação, campo dinâmico do serviço; envio e lista de documentos. |
 | `estilo/` | Tokens, preferências e CSS do design system. |
 
 Regras: a web não importa `seplag_ia` nem fala com o banco ou com a OpenAI; tokens ficam só em
