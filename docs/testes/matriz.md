@@ -220,6 +220,19 @@ Evidências completas: [`docs/evidencias/F1/27-rbac.md`](../evidencias/F1/27-rba
 | 401/403/503 documentados no contrato (1.2.0) | `test_contrato_openapi.py::test_operacoes_protegidas_documentam_401_403_e_503`; `scripts/validar_contratos.py` | Passou | 2026-12-12 |
 | DoD: ruff, segredos, contratos, pytest, cobertura >= 80% | 1017 testes; total 99%, `dominio/permissoes.py` 100% | Passou | 2026-12-12 |
 
+## Issue #44: regras de negócio e campos por serviço (Fase F1)
+
+Os testes estão em `tests/unit/test_regras_negocio.py`.
+
+| Critério de aceite | Teste / evidência | Resultado | Data |
+|---|---|---|---|
+| `regras.json` com cada parâmetro com fonte ou marcado como simulação | `test_regras_validas`, `test_schema_rejeita` (9 casos), `test_schema_rejeita_valores_invalidos` (18 casos: tipo, limites, chave desconhecida, fonte inválida), ambos conferindo o caminho e o tipo do erro, `test_schema_aceita_limites` (5), `test_schema_aceita_itens_com_fonte` | Passou | 2026-12-12 |
+| Valores iguais a `docs/01` (§7 e RF21) e ao OpenAPI | `test_valores_iguais_aos_requisitos`, `test_valores_iguais_ao_openapi`, `test_alerta_de_complementacao_igual_a_rf21` (docs/01 §4; complemento docs/02 §14) | Passou | 2026-12-12 |
+| Prazos por serviço só em `servicos.json`, coerentes com os alertas | `test_prazos_simulados_dos_servicos_seguem_o_padrao_dos_requisitos`, `test_alertas_saem_antes_do_vencimento`, `test_schema_rejeita` | Passou | 2026-12-12 |
+| Schema validado no CI | `test_script_valida_regras_e_servicos`, `test_script_acusa_regras_ruins`, `test_script_main_aceita_a_copia_do_repositorio`, `test_script_main_falha_com_regras_ruins` (ausente, JSON malformado, campo faltando); `python scripts/validar_contratos.py` | Passou | 2026-12-12 |
+| Prazo legal só com fonte verificada (revisão do PR #99) | `test_prazo_legal_sem_fonte_verificada_e_recusado`, `test_schema_aceita_prazo_legal_verificado`. O da LAI ficou fora do arquivo | Passou; o valor da LAI depende da #14 | 2026-12-13 |
+| Campos e anexos obrigatórios por serviço | Listas vazias em `servicos.json` ("ainda não levantado") | Pendente (#14 e mudança de contrato) | 2026-12-12 |
+
 ## Issue #16: cliente LLM com auditoria, prompts versionados e cliente falso (Fase F0)
 
 Testes em `tests/unit/test_ia_llm_openai.py`, `test_ia_llm_falso.py` e `test_ia_prompts_carregador.py`. Evidências: [`docs/evidencias/F0/16-cliente-llm.md`](../evidencias/F0/16-cliente-llm.md).
