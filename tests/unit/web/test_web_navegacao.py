@@ -78,8 +78,8 @@ def test_titulos_e_urls_unicos():
     assert POR_URL["ajuda"].titulo_aba == "Ajuda — Assistente SEPLAG-MT"
 
 
-def test_dashboard_so_para_o_gestor_na_interface():
+def test_dashboard_so_na_gestao():
     painel = POR_URL["painel"]
     assert acesso(painel, permissoes_do_mock("gestor")) == "permitido"
-    for analista in ("atendente", "revisor"):  # a "Analista" da interface (#124, #132)
+    for analista in ("atendente", "revisor"):  # a "Analista" da interface: sem `dashboard:ver` (#132)
         assert acesso(painel, permissoes_do_mock(analista)) == "sem_permissao"
