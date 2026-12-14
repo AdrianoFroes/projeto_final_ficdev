@@ -33,7 +33,6 @@ class DefinicaoPagina:
     `secao` é a seção do menu depois do login (None = fora do menu logado); `menu_publico` diz se
     ela aparece no menu antes do login; `so_anonimo` marca as páginas de entrada (Boas-vindas,
     Entrar, Criar conta, Aceitar convite), que mostram `mensagem_conectado` para quem já entrou.
-    `oculta_com` esconde a página (menu e acesso por link) de quem tem essa permissão.
     """
 
     arquivo: str
@@ -45,7 +44,6 @@ class DefinicaoPagina:
     menu_publico: bool = False
     so_anonimo: bool = False
     mensagem_conectado: str = "Você já está conectado."
-    oculta_com: str | None = None
 
     @property
     def titulo_aba(self) -> str:
@@ -135,9 +133,7 @@ PAGINAS: tuple[DefinicaoPagina, ...] = (
         "dashboard:ver",
         "painel",
         secao="Equipe SEPLAG",
-        # Dashboard só para o Gestor (protótipo e PDF: dashboard na etapa "Gestão"). Na interface,
-        # o Analista (quem edita minuta) não o vê; a retirada da permissão na API é a issue #132.
-        oculta_com="minuta:editar",
+        # Só na gestão: atendente e revisor não têm `dashboard:ver` (docs/01 §5, #132).
     ),
     DefinicaoPagina(
         "paginas/equipe_relatorio.py",
@@ -199,9 +195,7 @@ NOTIFICACOES = POR_URL["notificacoes"]
 
 
 def pode_ver(pagina: DefinicaoPagina, permissoes: Collection[str]) -> bool:
-    """A permissão da página está na lista da sessão (ou a página é pública), sem `oculta_com`."""
-    if pagina.oculta_com is not None and pagina.oculta_com in permissoes:
-        return False
+    """A permissão da página está na lista da sessão (ou a página é pública)."""
     return pagina.permissao == PUBLICO or pagina.permissao in permissoes
 
 

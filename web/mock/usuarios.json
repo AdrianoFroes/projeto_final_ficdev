@@ -15,7 +15,7 @@
     "papeis": ["atendente"],
     "permissoes": [
       "conta:propria", "chat:usar", "solicitacao:propria",
-      "fila:ver", "solicitacao:ver_conteudo", "minuta:editar", "dashboard:ver"
+      "fila:ver", "solicitacao:ver_conteudo", "minuta:editar"
     ],
     "aceites_pendentes": []
   },
@@ -27,7 +27,7 @@
     "permissoes": [
       "conta:propria", "chat:usar", "solicitacao:propria",
       "fila:ver", "solicitacao:ver_conteudo", "minuta:editar", "minuta:aprovar",
-      "cpf:ver_completo", "dashboard:ver"
+      "cpf:ver_completo"
     ],
     "aceites_pendentes": []
   },
