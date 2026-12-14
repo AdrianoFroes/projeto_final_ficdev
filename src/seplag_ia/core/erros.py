@@ -74,6 +74,17 @@ class NaoAutenticado(ErroDominio):
         super().__init__(detalhe, cabecalhos={"WWW-Authenticate": "Bearer"}, **extensoes)
 
 
+class CodigoEsgotado(NaoAutenticado):
+    """Desafio de código esgotado (5 erros) ou vencido (10 min): a pessoa precisa de um código novo.
+
+    Continua 401 (subclasse de :class:`NaoAutenticado`), só com ``type`` próprio (contrato 1.5.0,
+    #115). Vale para desafio real e fictício, então não revela se a conta existe.
+    """
+
+    tipo = "codigo-esgotado"
+    titulo = "Código esgotado ou vencido"
+
+
 class MuitasRequisicoes(ErroDominio):
     """Limite de taxa excedido (RNF-SEG-06). ``retry_after`` em segundos vai no cabeçalho."""
 

@@ -319,7 +319,10 @@ def auth_cadastrar(entrada: CadastroEntrada, svc: Servico) -> DesafioCodigo:
     summary="Confirma o e-mail com o código de 6 dígitos e ativa a conta",
 )
 def auth_confirmar_email(entrada: CodigoEntrada, svc: Servico) -> Response:
-    """Público. Código errado, expirado ou usado → 401 genérico."""
+    """Público. 401 ``codigo-esgotado`` se o desafio venceu ou teve 5 erros; senão 401 genérico.
+
+    Desafio fictício (cadastro de conta já existente) responde igual ao real (contrato 1.5.0, #115).
+    """
     svc.confirmar_email(str(entrada.desafio_id), entrada.codigo)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

@@ -138,3 +138,21 @@ Evidências completas: [`docs/evidencias/F1/110-contrato-1-4-0.md`](../evidencia
 | 503 em todas as operações `auth_*` (convite, 2FA, recuperação e redefinição de senha incluídos na 1.4.0) | `::test_todas_as_operacoes_auth_documentam_503` | Passou | 2026-12-13 |
 | Mudança compatível com a 1.3.0 | Comparação automática (nada removido, nenhum `required` novo, nenhum tipo estreitado) | Passou | 2026-12-13 |
 | DoD: ruff, segredos, contratos, pytest, cobertura >= 80% | 1677 testes; total 99,76% | Passou | 2026-12-13 |
+
+## Issue #115: contrato 1.5.0, código esgotado (Fase F1)
+
+Evidências completas: [`docs/evidencias/F1/115-codigo-esgotado.md`](../evidencias/F1/115-codigo-esgotado.md).
+
+| Critério de aceite | Teste / evidência | Resultado | Data |
+|---|---|---|---|
+| `type` `.../codigo-esgotado` no 401 das 3 operações com código (`auth_confirmar_email`, `auth_verificar_2fa`, `auth_redefinir_senha`), descrito em cada uma; as outras seguem com o 401 genérico | `test_contrato_1_5_0.py::test_operacoes_com_codigo_usam_o_401_de_dois_types` (3 casos), `::test_outras_operacoes_seguem_com_o_401_generico` | Passou | 2026-12-13 |
+| Continua 401 (nenhum status novo) | `::test_status_das_operacoes_com_codigo_nao_mudou` (3 casos), `::test_esgotado_nao_e_outro_status` | Passou | 2026-12-13 |
+| Schema `ProblemaCodigoEsgotado` e exemplos do `NaoAutenticadoCodigo` válidos e iguais ao domínio (`type`, `title`, `detail`) | `::test_exemplos_validam_e_batem_com_o_dominio`, `test_dominio_autenticacao.py::test_115_erro_esgotado_e_401_com_type_proprio` | Passou | 2026-12-13 |
+| Código errado com tentativa sobrando → `nao-autenticado`; a 5ª errada e as seguintes → `codigo-esgotado`; vencido → `codigo-esgotado` | `test_dominio_autenticacao.py::test_115_quatro_erros_*`, `::test_codigo_expira_em_10_minutos`; `test_contrato_1_5_0.py::test_api_quatro_erros_*`, `::test_api_vencido_e_esgotado` (`TestClient`) | Passou | 2026-12-13 |
+| Desconhecido, de outra finalidade (mesmo vencido ou esgotado) e já usado continuam `nao-autenticado` | `test_dominio_autenticacao.py::test_115_fora_do_esgotado_continua_nao_autenticado` (4 casos), `test_contrato_1_5_0.py::test_api_desafio_desconhecido_e_nao_autenticado` | Passou | 2026-12-13 |
+| Reenvio tira do esgotado por tentativas; vencido não renova, o recadastro da pendente renova (como o contrato descreve) | `test_dominio_autenticacao.py::test_115_reenvio_tira_do_esgotado`; `test_contrato_1_5_0.py::test_api_esgotado_por_tentativas_sai_com_o_reenvio`, `::test_api_vencido_nao_renova_no_reenvio_mas_o_recadastro_manda_outro` | Passou | 2026-12-13 |
+| Nenhuma resposta revela se a conta existe: desafio fictício e real dão a mesma sequência (status, corpo sem `correlation_id`, cabeçalhos) em 5 erros, depois do esgotado, reenvio e vencido | `test_contrato_1_5_0.py::test_nenhuma_resposta_revela_se_a_conta_existe`, `test_dominio_autenticacao.py::test_115_desafio_ficticio_responde_igual_ao_real` | Passou | 2026-12-13 |
+| O desafio fictício nunca confirma nem envia e-mail, mesmo após o reenvio | `test_dominio_autenticacao.py::test_115_ficticio_nunca_confirma_nem_apos_reenvio`, `::test_115_ficticio_mesmo_se_o_codigo_conferisse_nao_ativa_nada` | Passou | 2026-12-13 |
+| Sem regressão da #26 (3 testes ajustados ao fictício gravado e ao vencido com `type` próprio) | `test_dominio_autenticacao.py`, `test_api_auth.py` | Passou | 2026-12-13 |
+| Mudança compatível com a 1.4.1 | Comparação automática (nenhuma incompatibilidade; mesmo schema e cabeçalhos no 401) | Passou | 2026-12-13 |
+| DoD: ruff, segredos, contratos, pytest, cobertura >= 80% | 1709 testes; total 99,77% | Passou | 2026-12-13 |

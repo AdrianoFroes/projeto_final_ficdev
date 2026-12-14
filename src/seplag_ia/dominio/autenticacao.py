@@ -26,6 +26,12 @@ Regras de segurança aplicadas aqui:
 * Código de 6 dígitos: 10 min, 5 tentativas (contadas **antes** de comparar), uso único,
   guardado só como HMAC; reenvio após 60 s (até 5 reenvios), com a mesma janela
   ``reenvio:<sha256(desafio_id)>`` para desafios reais e falsos.
+* Desafio esgotado (5 erros) ou vencido → :class:`CodigoEsgotado` (401 ``.../codigo-esgotado``,
+  contrato 1.5.0, #115); código errado, desafio desconhecido, de outra finalidade ou já usado →
+  401 ``.../nao-autenticado``. O desafio **fictício** (cadastro de conta já existente) é gravado
+  como um desafio comum sem destinatário (``usuario_id=None``) e com um HMAC que nunca confere:
+  conta tentativas, vence, é renovado no reenvio e esgota exatamente como o real, então nenhuma
+  resposta revela se a conta existe.
 * Refresh opaco de 7 dias com rotação a cada uso; reuso de refresh já usado revoga a sessão
   inteira (detecção de roubo). Logout revoga a sessão (``sid``) e com ela o refresh.
 * Logs nunca levam CPF, e-mail, senha, código ou token (só ids opacos e motivos).
@@ -41,9 +47,15 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, NoReturn, Protocol
 
-from seplag_ia.core.erros import DadosInvalidos, ErroDominio, MuitasRequisicoes, NaoAutenticado
+from seplag_ia.core.erros import (
+    CodigoEsgotado,
+    DadosInvalidos,
+    ErroDominio,
+    MuitasRequisicoes,
+    NaoAutenticado,
+)
 from seplag_ia.core.privacidade import email_parcial
 from seplag_ia.core.seguranca.codigos import codigo_confere, gerar_codigo, hmac_codigo
 from seplag_ia.core.seguranca.cpf import cpf_valido, normalizar_cpf
@@ -74,6 +86,8 @@ INTERVALO_REENVIO = timedelta(seconds=60)
 MAX_TENTATIVAS_CODIGO = 5
 MAX_REENVIOS = 5
 FALHAS_ANTES_DO_BLOQUEIO = 5
+HMAC_NUNCA_CONFERE = ""
+"""HMAC do desafio fictício: nenhum código de 6 dígitos tem HMAC vazio, então nunca confere."""
 BLOQUEIO_MAXIMO = timedelta(minutes=60)
 JANELA_CONTADOR_LOGIN = timedelta(minutes=15)
 
@@ -82,6 +96,7 @@ VERSOES_VIGENTES: dict[str, str] = {"termo_uso": "1.0", "politica_privacidade": 
 
 MSG_LOGIN_INVALIDO = "CPF/e-mail ou senha inválidos."
 MSG_CODIGO_INVALIDO = "Código inválido ou expirado. Peça um novo código."
+MSG_CODIGO_ESGOTADO = "Este código não vale mais (venceu ou teve 5 tentativas erradas). Peça um novo código."
 MSG_SESSAO_INVALIDA = "Sessão expirada. Entre novamente."
 MSG_CONFIRMAR_EMAIL = "Confirme seu e-mail com o código enviado antes de entrar."
 MSG_REENVIO_CEDO = "Aguarde um minuto para pedir outro código."
@@ -174,10 +189,14 @@ class RegistroRefresh:
 
 @dataclass
 class Desafio:
-    """Desafio de código por e-mail (``app.otp``)."""
+    """Desafio de código por e-mail (``app.otp``).
+
+    ``usuario_id`` é ``None`` no desafio **fictício** (sem destinatário), emitido para não revelar
+    que uma conta existe; o ``codigo_hmac`` dele é :data:`HMAC_NUNCA_CONFERE`.
+    """
 
     id: str
-    usuario_id: str
+    usuario_id: str | None
     finalidade: Finalidade
     codigo_hmac: str
     criado_em: datetime
@@ -227,6 +246,8 @@ class RepositorioAutenticacao(Protocol):
 
     * ``reservar_tentativa``: incrementa ``tentativas`` se o desafio é da ``finalidade``, não foi
       usado, não expirou e tem menos de 5 tentativas; devolve o desafio já incrementado ou ``None``.
+    * ``inserir_desafio`` aceita o desafio fictício (``usuario_id=None``): no Postgres,
+      ``app.otp.usuario_id`` precisa ser anulável (handoff da #115 para o PR #86).
     * ``consumir_desafio`` / ``consumir_refresh``: marcam ``usado_em`` só se ainda estava nulo.
     * ``rotacionar_codigo``: troca o HMAC do código se não foi usado, ``reenvios < 5`` e o último
       envio foi há pelo menos ``intervalo``; zera as tentativas.
@@ -622,20 +643,21 @@ class ServicoAutenticacao:
         if existente is not None:
             self.notificador.avisar_cadastro_existente(existente.email)
         _evento("cadastro_recebido_conta_existente")
-        agora = self._relogio()
-        desafio_id = str(uuid.uuid4())
-        self.repo.reservar_janela(chave_reenvio(desafio_id), agora, INTERVALO_REENVIO)
-        return DesafioEmitido(desafio_id, agora + VALIDADE_CODIGO, agora + INTERVALO_REENVIO)
+        return self._emitir_desafio_ficticio("confirmar_email")
 
     def confirmar_email(self, desafio_id: str, codigo: str) -> None:
         """Valida o código de confirmação e ativa a conta.
 
         Raises:
-            NaoAutenticado: código errado, expirado, esgotado ou já usado (mensagem genérica).
+            CodigoEsgotado: desafio com 5 tentativas erradas ou vencido (real ou fictício).
+            NaoAutenticado: código errado, desafio desconhecido, de outra finalidade ou já usado.
         """
         desafio = self._validar_codigo(desafio_id, codigo, "confirmar_email")
-        ativou = self.repo.ativar_usuario(desafio.usuario_id)
-        if not ativou and self.repo.usuario_por_id(desafio.usuario_id) is None:
+        usuario_id = desafio.usuario_id
+        if usuario_id is None:  # inalcançável: o código do fictício nunca confere
+            raise NaoAutenticado(MSG_CODIGO_INVALIDO)
+        ativou = self.repo.ativar_usuario(usuario_id)
+        if not ativou and self.repo.usuario_por_id(usuario_id) is None:
             raise NaoAutenticado(MSG_CODIGO_INVALIDO)
         _evento("email_confirmado", usuario_id=desafio.usuario_id)
 
@@ -653,12 +675,14 @@ class ServicoAutenticacao:
             espera = math.ceil((libera_em - agora).total_seconds())
             raise MuitasRequisicoes(MSG_REENVIO_CEDO, retry_after=espera)
         codigo = gerar_codigo()
-        novo_hmac = hmac_codigo(self._chave_codigos, desafio_id, codigo)
+        atual = self.repo.obter_desafio(desafio_id)
+        ficticio = atual is not None and atual.usuario_id is None
+        novo_hmac = HMAC_NUNCA_CONFERE if ficticio else hmac_codigo(self._chave_codigos, desafio_id, codigo)
         if self.repo.rotacionar_codigo(
             desafio_id, novo_hmac, agora + VALIDADE_CODIGO, agora, INTERVALO_REENVIO
         ):
             desafio = self.repo.obter_desafio(desafio_id)
-            usuario = self.repo.usuario_por_id(desafio.usuario_id) if desafio else None
+            usuario = self.repo.usuario_por_id(desafio.usuario_id) if desafio and desafio.usuario_id else None
             if desafio is not None and usuario is not None:
                 self.notificador.enviar_codigo(usuario.email, codigo, desafio.finalidade, desafio_id)
         return DesafioEmitido(desafio_id, agora + VALIDADE_CODIGO, agora + INTERVALO_REENVIO)
@@ -853,14 +877,65 @@ class ServicoAutenticacao:
         self.notificador.enviar_codigo(usuario.email, codigo, finalidade, desafio_id)
         return DesafioEmitido(desafio_id, agora + VALIDADE_CODIGO, agora + INTERVALO_REENVIO)
 
+    def _emitir_desafio_ficticio(self, finalidade: Finalidade) -> DesafioEmitido:
+        """Desafio sem destinatário, gravado como um real, para a resposta não revelar a conta.
+
+        Conta tentativas, vence, é renovado no reenvio e esgota igual ao real; o código nunca
+        confere (:data:`HMAC_NUNCA_CONFERE`) e nenhum e-mail é enviado.
+        """
+        agora = self._relogio()
+        desafio_id = str(uuid.uuid4())
+        self.repo.inserir_desafio(
+            Desafio(
+                id=desafio_id,
+                usuario_id=None,
+                finalidade=finalidade,
+                codigo_hmac=HMAC_NUNCA_CONFERE,
+                criado_em=agora,
+                enviado_em=agora,
+                expira_em=agora + VALIDADE_CODIGO,
+            )
+        )
+        self.repo.reservar_janela(chave_reenvio(desafio_id), agora, INTERVALO_REENVIO)
+        return DesafioEmitido(desafio_id, agora + VALIDADE_CODIGO, agora + INTERVALO_REENVIO)
+
+    def _recusar_desafio_fechado(self, desafio_id: str, finalidade: Finalidade, agora: datetime) -> NoReturn:
+        """Escolhe o 401 de um desafio que não aceitou tentativa (``reservar_tentativa`` deu ``None``).
+
+        Esgotado (5 erros) ou vencido → :class:`CodigoEsgotado`. Desconhecido, de outra finalidade
+        ou já usado → :class:`NaoAutenticado`. A leitura não é atômica, mas só escolhe o ``type``
+        do erro: nenhuma tentativa é concedida aqui.
+        """
+        desafio = self.repo.obter_desafio(desafio_id)
+        if (
+            desafio is not None
+            and desafio.finalidade == finalidade
+            and desafio.usado_em is None
+            and (agora >= desafio.expira_em or desafio.tentativas >= MAX_TENTATIVAS_CODIGO)
+        ):
+            raise CodigoEsgotado(MSG_CODIGO_ESGOTADO)
+        raise NaoAutenticado(MSG_CODIGO_INVALIDO)
+
     def _validar_codigo(self, desafio_id: str, codigo: str, finalidade: Finalidade) -> Desafio:
+        """Reserva a tentativa, compara o código e consome o desafio.
+
+        Base de ``auth_confirmar_email`` e, na #36, de ``auth_verificar_2fa`` e
+        ``auth_redefinir_senha``.
+
+        Raises:
+            CodigoEsgotado: desafio vencido, já com 5 tentativas, ou cuja 5ª tentativa foi errada.
+            NaoAutenticado: código errado (ainda há tentativas), desafio desconhecido, de outra
+                finalidade ou já usado.
+        """
         agora = self._relogio()
         # A tentativa é reservada (contada) ANTES da comparação, de forma atômica.
         desafio = self.repo.reservar_tentativa(desafio_id, finalidade, agora)
         if desafio is None:
-            raise NaoAutenticado(MSG_CODIGO_INVALIDO)
+            self._recusar_desafio_fechado(desafio_id, finalidade, agora)
         if not codigo_confere(self._chave_codigos, desafio.id, codigo, desafio.codigo_hmac):
             _evento("codigo_incorreto", desafio_id=desafio.id, tentativas=desafio.tentativas)
+            if desafio.tentativas >= MAX_TENTATIVAS_CODIGO:
+                raise CodigoEsgotado(MSG_CODIGO_ESGOTADO)
             raise NaoAutenticado(MSG_CODIGO_INVALIDO)
         if not self.repo.consumir_desafio(desafio.id, agora):
             raise NaoAutenticado(MSG_CODIGO_INVALIDO)

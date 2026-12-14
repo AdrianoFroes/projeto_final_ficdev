@@ -18,7 +18,7 @@ from apoio_auth import (
     gerar_cpf,
 )
 
-from seplag_ia.core.erros import MuitasRequisicoes, NaoAutenticado
+from seplag_ia.core.erros import CodigoEsgotado, MuitasRequisicoes, NaoAutenticado
 from seplag_ia.core.seguranca.senhas import (
     ParametrosScrypt,
     gerar_hash,
@@ -28,6 +28,7 @@ from seplag_ia.core.seguranca.senhas import (
 from seplag_ia.core.seguranca.tokens import EmissorTokens
 from seplag_ia.dominio import autenticacao as aut
 from seplag_ia.dominio.autenticacao import (
+    MSG_CODIGO_ESGOTADO,
     MSG_CODIGO_INVALIDO,
     MSG_CONFIRMAR_EMAIL,
     MSG_LOGIN_INVALIDO,
@@ -139,7 +140,9 @@ def test_cadastro_duplicado_responde_igual_e_avisa_o_titular(svc, notif, repo, v
     assert desafio.desafio_id  # mesma forma da resposta de sucesso
     assert len(notif.codigos) == enviados_antes  # nenhum código para o duplicado
     assert notif.avisos == [EMAIL]  # o aviso vai para o e-mail da conta existente
-    assert repo.obter_desafio(desafio.desafio_id) is None
+    # #115: o desafio fictício é gravado sem destinatário e com um HMAC que nunca confere.
+    ficticio = repo.obter_desafio(desafio.desafio_id)
+    assert ficticio.usuario_id is None and ficticio.codigo_hmac == aut.HMAC_NUNCA_CONFERE
     with pytest.raises(NaoAutenticado):
         svc.confirmar_email(desafio.desafio_id, "000000")
 
@@ -159,7 +162,7 @@ def test_cadastro_corrida_de_unicidade_vira_duplicado(svc, repo, notif, monkeypa
     monkeypatch.setattr(repo, "usuario_por_cpf", lambda cpf: None)
     monkeypatch.setattr(repo, "usuario_por_email", lambda email: None)
     desafio = cadastrar(svc, email="outro@exemplo.gov.br")
-    assert repo.obter_desafio(desafio.desafio_id) is None
+    assert repo.obter_desafio(desafio.desafio_id).usuario_id is None  # fictício (#115)
 
 
 # ------------------------------------------------------------------ código
@@ -180,9 +183,9 @@ def test_codigo_expira_em_10_minutos(svc, notif, relogio):
     desafio = cadastrar(svc)
     codigo = notif.ultimo_codigo(desafio.desafio_id)
     relogio.avancar(minutes=10)
-    with pytest.raises(NaoAutenticado) as exc:
+    with pytest.raises(CodigoEsgotado) as exc:  # #115: vencido tem type próprio, ainda 401
         svc.confirmar_email(desafio.desafio_id, codigo)
-    assert exc.value.detalhe == MSG_CODIGO_INVALIDO
+    assert exc.value.detalhe == MSG_CODIGO_ESGOTADO and exc.value.status == 401
 
 
 def test_codigo_vale_ate_o_ultimo_segundo(svc, notif, relogio):
@@ -908,3 +911,132 @@ def test_registrar_login_ok_respeita_bloqueio_vigente(svc, notif, repo, relogio)
     relogio.avancar(minutes=1)  # bloqueado_ate <= agora
     assert repo.registrar_login_ok(usuario_id, relogio.agora, None) is True
     assert repo.usuario_por_cpf(CPF).bloqueado_ate is None
+
+
+# ------------------------------------------------------------------ #115: código esgotado
+def _errado(certo: str) -> str:
+    return f"{(int(certo) + 1) % 10**6:06d}"
+
+
+def test_115_quatro_erros_sao_nao_autenticado_e_o_quinto_esgota(svc, notif):
+    desafio = cadastrar(svc)
+    certo = notif.ultimo_codigo(desafio.desafio_id)
+    for _ in range(4):
+        with pytest.raises(NaoAutenticado) as exc:
+            svc.confirmar_email(desafio.desafio_id, _errado(certo))
+        assert not isinstance(exc.value, CodigoEsgotado)
+        assert exc.value.detalhe == MSG_CODIGO_INVALIDO
+    with pytest.raises(CodigoEsgotado) as exc:  # a 5ª errada já avisa que acabou
+        svc.confirmar_email(desafio.desafio_id, _errado(certo))
+    assert exc.value.detalhe == MSG_CODIGO_ESGOTADO
+    with pytest.raises(CodigoEsgotado):  # nem o certo vale depois
+        svc.confirmar_email(desafio.desafio_id, certo)
+
+
+def test_115_erro_esgotado_e_401_com_type_proprio():
+    erro = CodigoEsgotado(MSG_CODIGO_ESGOTADO)
+    assert isinstance(erro, NaoAutenticado)
+    assert (erro.status, erro.tipo, erro.titulo) == (401, "codigo-esgotado", "Código esgotado ou vencido")
+    assert erro.cabecalhos == {"WWW-Authenticate": "Bearer"}
+
+
+@pytest.mark.parametrize(
+    "cenario", ["desconhecido", "outra_finalidade_vencido", "outra_finalidade_esgotado", "ja_usado"]
+)
+def test_115_fora_do_esgotado_continua_nao_autenticado(svc, notif, repo, relogio, cenario):
+    desafio = cadastrar(svc)
+    desafio_id = desafio.desafio_id
+    codigo = notif.ultimo_codigo(desafio_id)
+    if cenario == "desconhecido":
+        desafio_id = "00000000-0000-4000-8000-000000000000"
+    elif cenario == "outra_finalidade_vencido":
+        alterar_desafio(repo, desafio_id, finalidade="2fa")
+        relogio.avancar(minutes=11)
+    elif cenario == "outra_finalidade_esgotado":
+        alterar_desafio(repo, desafio_id, finalidade="2fa", tentativas=5)
+    else:
+        svc.confirmar_email(desafio_id, codigo)
+        relogio.avancar(minutes=11)  # usado E vencido: o uso vence, é nao-autenticado
+    with pytest.raises(NaoAutenticado) as exc:
+        svc.confirmar_email(desafio_id, codigo)
+    assert not isinstance(exc.value, CodigoEsgotado)
+
+
+def test_115_reenvio_tira_do_esgotado(svc, notif, relogio):
+    desafio = cadastrar(svc)
+    certo = notif.ultimo_codigo(desafio.desafio_id)
+    for _ in range(4):
+        with pytest.raises(NaoAutenticado):
+            svc.confirmar_email(desafio.desafio_id, _errado(certo))
+    with pytest.raises(CodigoEsgotado):
+        svc.confirmar_email(desafio.desafio_id, _errado(certo))
+    relogio.avancar(seconds=61)
+    svc.reenviar_codigo(desafio.desafio_id)
+    novo = notif.ultimo_codigo(desafio.desafio_id)
+    with pytest.raises(NaoAutenticado) as exc:
+        svc.confirmar_email(desafio.desafio_id, _errado(novo))
+    assert not isinstance(exc.value, CodigoEsgotado)
+    svc.confirmar_email(desafio.desafio_id, novo)
+
+
+def _roteiro(svc, relogio, desafio_id, codigo_errado):
+    """Mesma sequência de ações; devolve o nome do erro de cada passo."""
+    saida = []
+
+    def tentar():
+        try:
+            svc.confirmar_email(desafio_id, codigo_errado())
+        except CodigoEsgotado as exc:
+            saida.append(("esgotado", exc.detalhe))
+        except NaoAutenticado as exc:
+            saida.append(("nao_autenticado", exc.detalhe))
+
+    for _ in range(6):
+        tentar()
+    relogio.avancar(seconds=61)
+    svc.reenviar_codigo(desafio_id)
+    tentar()
+    relogio.avancar(minutes=10)
+    tentar()
+    return saida
+
+
+def test_115_desafio_ficticio_responde_igual_ao_real(svc, notif, relogio):
+    """Conta já cadastrada (desafio fictício) x conta nova (real): mesmas respostas, passo a passo."""
+    conta_ativa(svc, notif)
+    ficticio = cadastrar(svc, email="outra@exemplo.gov.br")
+    real = cadastrar(svc, cpf=CPF2, email="joao.ficticio@exemplo.gov.br")
+    enviados = len(notif.codigos)
+
+    def errado_do_real():
+        return _errado(notif.ultimo_codigo(real.desafio_id))
+
+    esperado = [("nao_autenticado", MSG_CODIGO_INVALIDO)] * 4 + [("esgotado", MSG_CODIGO_ESGOTADO)] * 2
+    esperado += [("nao_autenticado", MSG_CODIGO_INVALIDO), ("esgotado", MSG_CODIGO_ESGOTADO)]
+    relogio_real = relogio.agora
+    assert _roteiro(svc, relogio, ficticio.desafio_id, lambda: "123456") == esperado
+    relogio.agora = relogio_real
+    assert _roteiro(svc, relogio, real.desafio_id, errado_do_real) == esperado
+    assert len(notif.codigos) == enviados + 1  # só o reenvio do real mandou e-mail
+
+
+def test_115_ficticio_nunca_confirma_nem_apos_reenvio(svc, notif, repo, relogio):
+    conta_ativa(svc, notif)
+    ficticio = cadastrar(svc, email="outra@exemplo.gov.br")
+    relogio.avancar(seconds=61)
+    enviados = len(notif.codigos)
+    svc.reenviar_codigo(ficticio.desafio_id)
+    guardado = repo.obter_desafio(ficticio.desafio_id)
+    assert guardado.codigo_hmac == aut.HMAC_NUNCA_CONFERE and guardado.reenvios == 1
+    assert len(notif.codigos) == enviados
+
+
+def test_115_ficticio_mesmo_se_o_codigo_conferisse_nao_ativa_nada(svc, notif, repo, monkeypatch):
+    conta_ativa(svc, notif)
+    ficticio = cadastrar(svc, email="outra@exemplo.gov.br")
+    monkeypatch.setattr(aut, "codigo_confere", lambda *a: True)
+    ativados = []
+    monkeypatch.setattr(repo, "ativar_usuario", lambda uid: ativados.append(uid) or True)
+    with pytest.raises(NaoAutenticado) as exc:
+        svc.confirmar_email(ficticio.desafio_id, "123456")
+    assert not isinstance(exc.value, CodigoEsgotado) and ativados == []
