@@ -19,6 +19,7 @@ from componentes.solicitacoes import (
     EXTENSOES,
     MAXIMO_ANEXOS,
     MSG_MUITOS_ANEXOS,
+    nomes_unicos,
     tamanho_legivel,
     tipo_do_arquivo,
 )
@@ -58,7 +59,7 @@ def _enviar(prefixo: str, arquivos: list, enviados: dict[str, Anexo]) -> list[st
             try:
                 anexo = sessao.cliente().anexos_enviar(arquivo.name, arquivo.getvalue(), tipo)
             except ErroApi as erro:
-                erros.append(f"{nome}: {erro.mensagem_amigavel}")
+                erros.append(f"{nome}: {escapar_markdown(erro.mensagem_amigavel)}")  # pode ser o detail
                 continue
             enviados[anexo["id"]] = anexo
             st.write(f":material/check: {nome}: enviado")
@@ -79,8 +80,9 @@ def campo_documentos(prefixo: str, rotulo: str) -> list[Anexo]:
         st.rerun()
     for erro in st.session_state.pop(f"{prefixo}_erros_anexo", []):
         st.error(erro, icon=":material/error:")
+    unicos = nomes_unicos(list(enviados.values()))  # nome repetido ganha o tamanho no botão
     for anexo in list(enviados.values()):
-        nome = escapar_markdown(anexo["nome_arquivo"])
+        nome = escapar_markdown(unicos[anexo["id"]])
         with st.container(
             horizontal=True, vertical_alignment="center", key=f"sx_anexo_{prefixo}_{anexo['id']}"
         ):
@@ -99,7 +101,8 @@ def _remover(prefixo: str, anexo: Anexo, enviados: dict[str, Anexo]) -> None:
     except ErroApi as erro:
         if erro.status != 404:  # 404: já não existe; some da lista do mesmo jeito
             nome = escapar_markdown(anexo["nome_arquivo"])
-            st.session_state[f"{prefixo}_erros_anexo"] = [f"{nome}: {erro.mensagem_amigavel}"]
+            mensagem = escapar_markdown(erro.mensagem_amigavel)  # pode repetir o detail da API
+            st.session_state[f"{prefixo}_erros_anexo"] = [f"{nome}: {mensagem}"]
             st.rerun()
     enviados.pop(anexo["id"], None)
     st.rerun()

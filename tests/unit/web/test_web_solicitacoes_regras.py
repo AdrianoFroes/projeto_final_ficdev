@@ -15,10 +15,12 @@ from componentes.solicitacoes import (
     data_hora_br,
     documentos_faltando,
     erro_descricao,
+    erros_por_campo,
     faixa_paginacao,
     frase_documentos_faltando,
     montar_complementacao,
     montar_solicitacao,
+    nomes_unicos,
     rotulo_pendencia,
     situacoes_do_filtro,
     tamanho_legivel,
@@ -133,3 +135,56 @@ def test_url_publicavel(url, ok):
 def test_campos_pendentes():
     campos = [{"nome": "a", "rotulo": "A", "tipo": "texto"}, {"nome": "b", "rotulo": "B", "tipo": "texto"}]
     assert [c["nome"] for c in campos_pendentes(campos, {"a": "1", "b": ""})] == ["b"]
+
+
+# ------------------------------------------------------------------ revisão da #67
+def test_datas_invalidas_voltam_escapadas():
+    assert data_br("20/12/2026") == "20/12/2026"
+    assert data_br("**x**") == "\\*\\*x\\*\\*"
+    assert data_hora_br("[x](https://exemplo.invalid)") == "\\[x\\]\\(https\\:/" + "/exemplo\\.invalid\\)"
+
+
+def test_erros_por_campo_nao_corta_o_caminho_do_campo_dinamico():
+    erros = [
+        {"campo": "body.campos.descricao", "mensagem": "do campo dinâmico"},
+        {"campo": "descricao", "mensagem": "curta [x]"},
+        {"campo": "campos.desconhecido", "mensagem": "ignorado"},
+        {"campo": "body.servico", "mensagem": "serviço"},
+    ]
+    assert erros_por_campo(erros, ["descricao"]) == {
+        "campos.descricao": "do campo dinâmico",
+        "descricao": "curta \\[x\\]",
+        "servico": "serviço",
+    }
+
+
+def test_nomes_unicos_com_tamanho_e_numero():
+    anexos = [
+        {"id": "1", "nome_arquivo": "a.pdf", "tamanho_bytes": 2048},
+        {"id": "2", "nome_arquivo": "a.pdf", "tamanho_bytes": 4096},
+        {"id": "3", "nome_arquivo": "a.pdf", "tamanho_bytes": 4096},
+        {"id": "4", "nome_arquivo": "b.pdf", "tamanho_bytes": 10},
+    ]
+    assert nomes_unicos(anexos) == {
+        "1": "a.pdf (2 KB)",
+        "2": "a.pdf (4 KB)",
+        "3": "a.pdf (4 KB) 2",
+        "4": "b.pdf",
+    }
+
+
+class _Estado:
+    def __init__(self) -> None:
+        self.session_state: dict = {}
+
+
+def test_chave_idempotencia_muda_so_quando_o_corpo_muda(monkeypatch):
+    from componentes import sessao
+
+    monkeypatch.setattr(sessao, "st", _Estado())
+    primeira = sessao.chave_idempotencia("nova", {"descricao": "a"})
+    assert sessao.chave_idempotencia("nova", {"descricao": "a"}) == primeira
+    segunda = sessao.chave_idempotencia("nova", {"descricao": "b"})
+    assert segunda != primeira
+    assert sessao.chave_idempotencia("nova", {"descricao": "b"}) == segunda
+    assert sessao.chave_idempotencia("complementar", {"descricao": "b"}) != segunda  # outra tela

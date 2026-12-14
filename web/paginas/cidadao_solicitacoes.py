@@ -24,10 +24,14 @@ from componentes.entrada import aviso, erros_da_api, mostrar_aviso
 from componentes.formulario import rotulo_campo
 from componentes.layout import mostrar_erro
 from componentes.pedido import (
+    NOVA_ORIGEM,
+    aviso_do_erro,
     campo_servico,
     catalogo_ou_vazio,
     nome_servico,
+    reiniciar_nova_solicitacao,
     situacao_com_apoio,
+    texto_do_erro,
     valor_legivel,
 )
 from componentes.portal import destaque, painel
@@ -45,6 +49,7 @@ from componentes.solicitacoes import (
     data_hora_br,
     faixa_paginacao,
     montar_complementacao,
+    nomes_unicos,
     rotulo_pendencia,
     situacoes_do_filtro,
     tamanho_legivel,
@@ -241,16 +246,10 @@ def _dialogo_cancelar(protocolo: str) -> None:
                 with st.spinner("Cancelando..."):
                     sessao.cliente().solicitacoes_cancelar(protocolo)
             except ErroApi as erro:
-                st.session_state[AVISO] = _aviso_do_erro(erro, MSG_409)
+                st.session_state[AVISO] = aviso_do_erro(erro, MSG_409)
             else:
                 sessao.definir_mensagem("sucesso", "Solicitação cancelada.")
             st.rerun()
-
-
-def _aviso_do_erro(erro: ErroApi, texto_409: str):
-    if erro.status == 409:
-        return aviso("info", texto_409)
-    return aviso("erro", erro.mensagem_amigavel, erro.codigo_suporte if erro.tecnico else "")
 
 
 def _resposta(detalhe: SolicitacaoDetalhe) -> None:
@@ -307,11 +306,15 @@ def _linha_do_tempo(detalhe: SolicitacaoDetalhe) -> None:
             st.markdown("\n".join(linhas))
 
 
-def _baixar(anexo: Anexo) -> None:
-    """O arquivo é buscado quando a pessoa pede (com spinner) e depois oferecido para salvar."""
-    nome = escapar_markdown(anexo["nome_arquivo"])
+def _baixar(anexo: Anexo, nome_visivel: str) -> None:
+    """O arquivo é buscado quando a pessoa pede (com spinner) e depois oferecido para salvar.
+
+    `nome_visivel` é o nome único do anexo na tela (repetido ganha o tamanho), ainda sem escape.
+    """
+    nome = escapar_markdown(nome_visivel)
     arquivos: dict[str, bytes] = st.session_state.setdefault(ARQUIVOS, {})
     if anexo["id"] in arquivos:
+        st.caption(f"Arquivo pronto: use Salvar {nome}")  # antes do botão, em texto visível
         st.download_button(
             f"Salvar {nome}",
             data=arquivos[anexo["id"]],
@@ -326,7 +329,7 @@ def _baixar(anexo: Anexo) -> None:
             with st.spinner("Buscando o arquivo..."):
                 arquivos[anexo["id"]] = sessao.cliente().anexos_baixar(anexo["id"])
         except ErroApi as erro:
-            st.session_state[AVISO] = _aviso_do_erro(erro, erro.mensagem_amigavel)
+            st.session_state[AVISO] = aviso_do_erro(erro)
         st.rerun()
 
 
@@ -340,13 +343,14 @@ def _seu_pedido(detalhe: SolicitacaoDetalhe, servico: Servico | None) -> None:
                 st.markdown(f"**{escapar_markdown(rotulos.get(nome, nome))}:** {valor_legivel(valor)}")
         if detalhe["anexos"]:
             st.markdown("**Documentos**")
+        unicos = nomes_unicos(detalhe["anexos"])
         for anexo in detalhe["anexos"]:
             nome = escapar_markdown(anexo["nome_arquivo"])
             with st.container(
                 horizontal=True, vertical_alignment="center", key=f"sx_documento_{anexo['id']}"
             ):
                 st.markdown(f":material/attach_file: {nome} · {tamanho_legivel(anexo['tamanho_bytes'])}")
-                _baixar(anexo)
+                _baixar(anexo, unicos[anexo["id"]])
 
 
 def _encerramento(detalhe: SolicitacaoDetalhe) -> None:
@@ -364,9 +368,8 @@ def _encerramento(detalhe: SolicitacaoDetalhe) -> None:
             icon=":material/event_busy:",
         )
         if st.button("Abrir nova solicitação", key="detalhe_reabrir", icon=":material/add_circle:"):
-            st.session_state.pop("nova_criada", None)  # chaves de `cidadao_nova_solicitacao.py`
-            st.session_state.pop("nova_chave", None)
-            st.session_state["nova_protocolo_origem"] = protocolo
+            reiniciar_nova_solicitacao()  # S13 do zero: nada de um rascunho anterior vai junto
+            st.session_state[NOVA_ORIGEM] = protocolo
             st.switch_page(PAGINA_NOVA)
 
 
@@ -460,9 +463,9 @@ def _enviar_complementacao(detalhe: SolicitacaoDetalhe, campos: list[dict[str, A
             _abrir(protocolo)  # recarrega a S16 com a situação nova
         elif erro.status == 422:
             erros = erros_da_api(erro, {"texto": "texto"})
-            st.session_state[C_ERROS] = erros or {"geral": escapar_markdown(erro.mensagem_amigavel)}
+            st.session_state[C_ERROS] = erros or {"geral": texto_do_erro(erro)}
         else:
-            st.session_state[AVISO] = _aviso_do_erro(erro, erro.mensagem_amigavel)
+            st.session_state[AVISO] = aviso_do_erro(erro)
         st.rerun()
     _fim_complementacao()
     sessao.definir_mensagem("sucesso", "Complementação enviada. Seu pedido voltou para análise.")

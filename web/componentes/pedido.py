@@ -6,6 +6,7 @@ O solicitante só vê a `SituacaoPublica` (ADR-006), com o rótulo de `component
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
@@ -14,10 +15,63 @@ import streamlit as st
 from cliente_api import CampoObrigatorio, ErroApi, Servico
 
 from componentes import sessao
+from componentes.documentos import anexos_enviados, limpar_documentos
+from componentes.entrada import Aviso, aviso
 from componentes.formulario import rotulo_campo
 from componentes.solicitacoes import ler_data
 from componentes.texto import escapar_markdown
 from componentes.visual import mostrar_situacao
+
+# Chaves da S13 (`paginas/cidadao_nova_solicitacao.py`), aqui para a S16 também poder reiniciá-la.
+PREFIXO_NOVA = "nova"
+NOVA_ETAPA = "nova_etapa"
+NOVA_ERROS = "nova_erros"
+NOVA_AVISO = "nova_aviso"
+NOVA_CHAVE = "nova_chave"
+NOVA_CORPO_TENTADO = "nova_corpo_tentado"
+NOVA_ORIGEM = "nova_protocolo_origem"
+NOVA_CRIADA = "nova_criada"
+NOVA_SERVICO = "nova_servico"
+NOVA_DESCRICAO = "nova_descricao"
+NOVA_PREFIXO_CAMPO = "nova_campo_"
+
+
+def texto_do_erro(erro: ErroApi) -> str:
+    """Mensagem amigável escapada: ela pode repetir o `detail` da API, que é texto não confiável."""
+    return escapar_markdown(erro.mensagem_amigavel)
+
+
+def aviso_do_erro(erro: ErroApi, texto_409: str | None = None) -> Aviso:
+    """Aviso do topo para um erro da API: 409 com o texto fixo da tela (se houver); técnico com o
+    código para suporte; nos outros casos, a mensagem amigável escapada."""
+    if erro.status == 409 and texto_409:
+        return aviso("info", texto_409)
+    return aviso("erro", texto_do_erro(erro), erro.codigo_suporte if erro.tecnico else "")
+
+
+def reiniciar_nova_solicitacao(excluir_documentos: bool = True) -> None:
+    """S13 do zero: rascunhos, campos, etapa, erros, aviso, documentos, chave, origem e S14.
+
+    `excluir_documentos=True` apaga na API os documentos enviados e ainda soltos (sem pedido); depois
+    do 201 eles já estão na solicitação e só saem da lista. Falha ao apagar não impede o reinício.
+    """
+    if excluir_documentos:
+        for anexo in anexos_enviados(PREFIXO_NOVA):
+            with contextlib.suppress(ErroApi):  # ficou solto na API; a lista some do mesmo jeito
+                sessao.cliente().anexos_excluir(anexo["id"])
+    sessao.apagar_rascunhos(PREFIXO_NOVA)
+    sessao.agendar_limpeza(NOVA_SERVICO, NOVA_DESCRICAO)
+    limpar_documentos(PREFIXO_NOVA)
+    for chave in (
+        NOVA_ETAPA,
+        NOVA_ERROS,
+        NOVA_AVISO,
+        NOVA_CHAVE,
+        NOVA_CORPO_TENTADO,
+        NOVA_ORIGEM,
+        NOVA_CRIADA,
+    ):
+        st.session_state.pop(chave, None)
 
 
 def catalogo_ou_vazio() -> dict[str, Servico]:

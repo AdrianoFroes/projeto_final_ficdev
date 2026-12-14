@@ -220,6 +220,7 @@ def test_baixar_documento_busca_o_arquivo_quando_pedido():
     at = abrir(protocolo=RESPONDIDA)
     nome = escapar_markdown("comprovante-ficticio.pdf")
     clicar(at, f"Baixar {nome}")
+    assert f"Arquivo pronto: use Salvar {nome}" in textos(at)
     assert at.main.download_button[0].label == f"Salvar {nome}"
 
 
@@ -350,7 +351,10 @@ def test_nova_revisao_envio_e_protocolo(monkeypatch):
     assert [t.value for t in at.title] == ["Solicitação registrada"]
     protocolo = at.main.code[0].value
     assert protocolo.startswith("SEPLAG-") and protocolo.endswith("000500")
-    assert f"Anote o número: {protocolo}. Ele também está em 'Minhas solicitações'." in textos(at)
+    assert (
+        f"Anote o número: {escapar_markdown(protocolo)}. Ele também está em 'Minhas solicitações'."
+        in textos(at)
+    )
     criada = next(s for s in solicitacoes_mock(at) if s["protocolo"] == protocolo)
     assert criada["servico"] == "SEP07" and criada["anexos"][0]["nome_arquivo"] == "pedido.pdf"
     clicar(at, "Ver minha solicitação")
@@ -388,3 +392,118 @@ def test_telas_do_solicitante_nao_usam_a_revisao():
     for pagina in ("cidadao_solicitacoes.py", "cidadao_nova_solicitacao.py"):
         fonte = (web / "paginas" / pagina).read_text(encoding="utf-8")
         assert not re.search(r"\.revisao_\w+\(", fonte)
+
+
+# ------------------------------------------------------------------ revisão da #67
+PREFIXO_PROBLEMA = "https://seplag-ia.exemplo.gov.br/problemas/"
+DETAIL_MALICIOSO = "Recusado [x](https://exemplo.invalid) **agora**"
+
+
+def _escapado(textos_da_tela: list[str]) -> bool:
+    """O detail aparece escapado: nenhum link nem negrito vindo da API."""
+    alvo = [t for t in textos_da_tela if "Recusado" in t]
+    return bool(alvo) and all("[x](" not in t and "\\[x\\]" in t for t in alvo)
+
+
+def test_detail_da_api_vai_escapado_no_aviso_da_s13(monkeypatch):
+    def conflito(self, entrada, chave):
+        raise ErroApi(409, type=f"{PREFIXO_PROBLEMA}conflito", detail=DETAIL_MALICIOSO)
+
+    monkeypatch.setattr(ClienteMock, "solicitacoes_criar", conflito)
+    at = abrir(NOVA)
+    at.main.text_area(key="nova_descricao").set_value(DESCRICAO).run()
+    clicar(at, "Revisar pedido")
+    clicar(at, "Enviar solicitação")
+    assert _escapado(textos(at))
+
+
+def test_detail_da_api_vai_escapado_nos_documentos(monkeypatch):
+    def recusa(self, nome, conteudo, tipo):
+        raise ErroApi(400, type=f"{PREFIXO_PROBLEMA}requisicao-invalida", detail=DETAIL_MALICIOSO)
+
+    monkeypatch.setattr(ClienteMock, "anexos_enviar", recusa)
+    at = abrir(NOVA)
+    at.main.file_uploader[0].set_value(("a.pdf", b"%PDF ficticio", "application/pdf")).run()
+    assert _escapado(textos(at))
+
+
+def test_detail_da_api_vai_escapado_no_aviso_do_detalhe(monkeypatch):
+    def recusa(self, anexo_id):
+        raise ErroApi(400, type=f"{PREFIXO_PROBLEMA}requisicao-invalida", detail=DETAIL_MALICIOSO)
+
+    monkeypatch.setattr(ClienteMock, "anexos_baixar", recusa)
+    at = abrir(protocolo=RESPONDIDA)
+    clicar(at, f"Baixar {escapar_markdown('comprovante-ficticio.pdf')}")
+    assert _escapado(textos(at))
+
+
+def _catalogo_com_campo(at: AppTest) -> None:
+    catalogo = ClienteMock().listar_servicos()
+    licencas = next(s for s in catalogo if s["codigo"] == "SEP07")
+    licencas["campos_obrigatorios"] = [{"nome": "data_inicio", "rotulo": "Início do curso", "tipo": "texto"}]
+    at.session_state["catalogo_servicos"] = catalogo
+
+
+@pytest.mark.parametrize(
+    ("campo", "chave", "rotulo"),
+    [
+        ("body.descricao", "nova_descricao", "Descrição"),
+        ("campos.data_inicio", "nova_campo_data_inicio", "Início do curso"),
+    ],
+)
+def test_422_da_api_na_s13_volta_ao_formulario_com_erro_no_rotulo(monkeypatch, campo, chave, rotulo):
+    def invalido(self, entrada, chave_idem):
+        raise ErroApi(
+            422, type=f"{PREFIXO_PROBLEMA}validacao", erros=[{"campo": campo, "mensagem": "Confira [isto]."}]
+        )
+
+    at = abrir(NOVA)
+    _catalogo_com_campo(at)
+    at.run()
+    at.main.selectbox(key="nova_servico").set_value("SEP07").run()
+    at.main.text_area(key="nova_descricao").set_value(DESCRICAO).run()
+    clicar(at, "Revisar pedido")
+    monkeypatch.setattr(ClienteMock, "solicitacoes_criar", invalido)
+    clicar(at, "Enviar solicitação")
+    assert f"Confira 1 campo: {rotulo}." in textos(at)
+    widget = at.main.text_area(key=chave) if chave == "nova_descricao" else at.main.text_input(key=chave)
+    assert widget.label.startswith(f"{rotulo} — erro: Confira \\[isto\\]\\.")
+    assert "Confira seu pedido" not in [h.value for h in at.main.header]
+
+
+def test_409_em_andamento_na_s17_mantem_a_etapa(monkeypatch):
+    def em_andamento(self, protocolo, entrada, chave):
+        raise ErroApi(409, type=f"{PREFIXO_PROBLEMA}em-andamento", retry_after=2)
+
+    at = abrir(protocolo=PENDENTE, etapa="complementar")
+    at.main.text_area(key="complementar_texto").set_value("Texto fictício.").run()
+    monkeypatch.setattr(ClienteMock, "solicitacoes_complementar", em_andamento)
+    clicar(at, "Enviar complementação")
+    assert at.query_params["etapa"] == "complementar"
+    assert any("Ainda estamos registrando" in t for t in textos(at))
+    assert at.main.text_area(key="complementar_texto").value == "Texto fictício."
+
+
+def test_reabertura_comeca_a_s13_do_zero():
+    at = abrir(NOVA)
+    at.main.text_area(key="nova_descricao").set_value(DESCRICAO).run()
+    at.main.file_uploader[0].set_value(("antigo.pdf", b"%PDF antigo", "application/pdf")).run()
+    clicar(at, "Revisar pedido")
+    at.query_params["protocolo"] = DECURSO
+    at.switch_page(LISTA).run()
+    clicar(at, "Abrir nova solicitação")
+    assert at.main.text_area(key="nova_descricao").value == ""
+    assert not any(r.startswith("Remover") for r in rotulos(at))
+    anexos = at.session_state["mock_estado"]["anexos"].values()
+    assert all(a["dados"].get("protocolo") for a in anexos)  # o documento solto foi apagado na API
+    assert any(f"reabre o protocolo {escapar_markdown(DECURSO)}" in t for t in textos(at))
+
+
+def test_anexos_com_o_mesmo_nome_tem_botoes_unicos():
+    at = abrir(protocolo=RESPONDIDA)
+    pedido = next(s for s in solicitacoes_mock(at) if s["protocolo"] == RESPONDIDA)
+    outro = {**pedido["anexos"][0], "id": "00000000-0000-4000-a000-000000000999", "tamanho_bytes": 2048}
+    pedido["anexos"].append(outro)
+    at.run()
+    baixar = [r for r in rotulos(at) if r.startswith("Baixar")]
+    assert len(baixar) == 2 and len(set(baixar)) == 2

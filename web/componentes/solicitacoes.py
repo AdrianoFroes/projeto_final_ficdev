@@ -13,6 +13,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from componentes.codigo import FUSO_CUIABA, ler_instante
+from componentes.texto import escapar_markdown
 
 POR_PAGINA = 20
 DESCRICAO_MINIMA = 20  # `SolicitacaoEntrada.descricao`: minLength 20, maxLength 5000
@@ -90,14 +91,23 @@ def ler_data(valor: str | date | None) -> date | None:
 
 
 def data_br(valor: str | date | None) -> str:
-    """DD/MM/AAAA (datas e horas de negócio no fuso de Cuiabá). Vazio → ""."""
-    lida = ler_data(valor)
+    """DD/MM/AAAA (datas e horas de negócio no fuso de Cuiabá). Vazio → "". Inválida: o texto escapado."""
+    try:
+        lida = ler_data(valor)
+    except ValueError:
+        return escapar_markdown(str(valor))
     return lida.strftime("%d/%m/%Y") if lida else ""
 
 
 def data_hora_br(valor: str) -> str:
-    """DD/MM/AAAA HH:MM no fuso de Cuiabá. Ex.: "2026-12-02T13:14:00Z" → "02/12/2026 09:14"."""
-    instante: datetime = ler_instante(valor).astimezone(FUSO_CUIABA)
+    """DD/MM/AAAA HH:MM no fuso de Cuiabá. Ex.: "2026-12-02T13:14:00Z" → "02/12/2026 09:14".
+
+    Valor que não é data e hora volta escapado (nunca derruba a tela).
+    """
+    try:
+        instante: datetime = ler_instante(valor).astimezone(FUSO_CUIABA)
+    except (ValueError, TypeError, AttributeError):
+        return escapar_markdown(str(valor))
     return instante.strftime("%d/%m/%Y %H:%M")
 
 
@@ -211,3 +221,46 @@ def campos_pendentes(
 ) -> list[Mapping[str, Any]]:
     """Campos obrigatórios do serviço que a solicitação ainda não tem (para a S17)."""
     return [c for c in campos_servico if campos_enviados.get(c["nome"]) in (None, "")]
+
+
+def erros_por_campo(erros: Iterable[Mapping[str, Any]], nomes_campos: Iterable[str]) -> dict[str, str]:
+    """Erros 422 da S13 por campo da tela: `servico`, `descricao` e `campos.<nome>`.
+
+    Aceita o caminho com prefixo (ex.: `body.campos.data_inicio`). Campo dinâmico vira
+    `campos.<nome>` (sem cortar no último ponto, para não confundir com `descricao`/`servico`).
+    A mensagem vem da API e sai escapada (vai para rótulo e legenda, que interpretam Markdown).
+    """
+    dinamicos = set(nomes_campos)
+    saida: dict[str, str] = {}
+    for item in erros:
+        partes = str(item.get("campo", "")).split(".")
+        if partes and partes[0] == "body":
+            partes = partes[1:]
+        if len(partes) == 2 and partes[0] == "campos" and partes[1] in dinamicos:
+            chave = f"campos.{partes[1]}"
+        elif len(partes) == 1 and partes[0] in ("servico", "descricao"):
+            chave = partes[0]
+        else:
+            continue
+        saida.setdefault(chave, escapar_markdown(str(item.get("mensagem", ""))))
+    return saida
+
+
+def nomes_unicos(anexos: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+    """Nome de cada anexo para os botões (Baixar/Salvar/Remover ‹nome›), sem repetição.
+
+    Nome repetido ganha o tamanho ("a.pdf (1,2 MB)"); se ainda repetir, um número ("… 2").
+    Devolve `{id: nome}` sem escape (quem mostra escapa).
+    """
+    contagem: dict[str, int] = {}
+    for anexo in anexos:
+        contagem[anexo["nome_arquivo"]] = contagem.get(anexo["nome_arquivo"], 0) + 1
+    usados: dict[str, int] = {}
+    saida: dict[str, str] = {}
+    for anexo in anexos:
+        nome = anexo["nome_arquivo"]
+        if contagem[nome] > 1:
+            nome = f"{nome} ({tamanho_legivel(anexo['tamanho_bytes'])})"
+        usados[nome] = usados.get(nome, 0) + 1
+        saida[anexo["id"]] = nome if usados[nome] == 1 else f"{nome} {usados[nome]}"
+    return saida

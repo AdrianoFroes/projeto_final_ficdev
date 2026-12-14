@@ -16,16 +16,33 @@ from typing import Any
 import streamlit as st
 from cliente_api import ErroApi, Servico, SolicitacaoDetalhe
 from componentes import sessao
-from componentes.documentos import anexos_enviados, campo_documentos, limpar_documentos
-from componentes.entrada import FRASE_OBRIGATORIOS, Aviso, aviso, erros_da_api, mostrar_aviso, resumo
+from componentes.documentos import anexos_enviados, campo_documentos
+from componentes.entrada import FRASE_OBRIGATORIOS, Aviso, aviso, mostrar_aviso, resumo
 from componentes.formulario import rotulo_campo
 from componentes.layout import mostrar_erro
-from componentes.pedido import campo_servico, valor_legivel
+from componentes.pedido import (
+    NOVA_AVISO,
+    NOVA_CHAVE,
+    NOVA_CRIADA,
+    NOVA_DESCRICAO,
+    NOVA_ERROS,
+    NOVA_ETAPA,
+    NOVA_ORIGEM,
+    NOVA_PREFIXO_CAMPO,
+    NOVA_SERVICO,
+    PREFIXO_NOVA,
+    aviso_do_erro,
+    campo_servico,
+    reiniciar_nova_solicitacao,
+    texto_do_erro,
+    valor_legivel,
+)
 from componentes.portal import destaque, painel
 from componentes.solicitacoes import (
     DESCRICAO_MAXIMA,
     documentos_faltando,
     erro_descricao,
+    erros_por_campo,
     frase_documentos_faltando,
     montar_solicitacao,
     tamanho_legivel,
@@ -35,17 +52,16 @@ from componentes.texto import escapar_markdown
 
 PAGINA_LISTA = "paginas/cidadao_solicitacoes.py"
 PAGINA_ASSISTENTE = "paginas/cidadao_assistente.py"
-PREFIXO = "nova"
-ETAPA = "nova_etapa"
-ERROS = "nova_erros"
-AVISO = "nova_aviso"
-CHAVE = "nova_chave"
-CORPO_TENTADO = "nova_corpo_tentado"
-ORIGEM = "nova_protocolo_origem"
-CRIADA = "nova_criada"
-CAMPO_SERVICO = "nova_servico"
-CAMPO_DESCRICAO = "nova_descricao"
-PREFIXO_CAMPO = "nova_campo_"
+PREFIXO = PREFIXO_NOVA
+ETAPA = NOVA_ETAPA
+ERROS = NOVA_ERROS
+AVISO = NOVA_AVISO
+CHAVE = NOVA_CHAVE
+ORIGEM = NOVA_ORIGEM
+CRIADA = NOVA_CRIADA
+CAMPO_SERVICO = NOVA_SERVICO
+CAMPO_DESCRICAO = NOVA_DESCRICAO
+PREFIXO_CAMPO = NOVA_PREFIXO_CAMPO
 
 SUBTITULO = "Para pedidos que precisam de análise da equipe. Você recebe um número de protocolo."
 FRASE_PROTOTIPO = "A resposta individual depende de revisão humana."
@@ -56,7 +72,6 @@ ROTULO_DOCUMENTOS = (
 )
 MSG_SEM_SERVICO = "No momento, nenhum serviço aceita pedido formal por aqui."
 MSG_ENVIO = "Registrando sua solicitação..."
-MSG_FALHA = "Não conseguimos registrar sua solicitação. Seus dados continuam na tela."
 PROXIMOS_PASSOS = (
     "1. A equipe analisa seu pedido.\n"
     '2. Se faltar alguma informação, avisamos por e-mail e em "Notificações".\n'
@@ -71,12 +86,8 @@ def _ir_para(etapa: str) -> None:
 
 
 def _limpar_formulario() -> None:
-    """Depois do 201: formulário vazio; nova chave só quando a pessoa abrir outro pedido."""
-    sessao.apagar_rascunhos(PREFIXO)
-    sessao.agendar_limpeza(CAMPO_SERVICO, CAMPO_DESCRICAO)
-    limpar_documentos(PREFIXO)
-    for chave in (ETAPA, ERROS, AVISO, CHAVE, CORPO_TENTADO, ORIGEM):
-        st.session_state.pop(chave, None)
+    """Depois do 201: formulário vazio (os documentos já estão no pedido); nova chave só no próximo."""
+    reiniciar_nova_solicitacao(excluir_documentos=False)
 
 
 def _campos_digitados(servico: Servico) -> dict[str, Any]:
@@ -97,6 +108,14 @@ def _corpo(servico: Servico) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ S13 formulário
+def _rotulos_e_ordem(servico: Servico) -> tuple[dict[str, str], tuple[str, ...]]:
+    """Rótulos e ordem do resumo de erros: serviço, descrição e os campos do serviço (`campos.<nome>`)."""
+    campos = {
+        f"campos.{c['nome']}": escapar_markdown(c["rotulo"]) for c in servico.get("campos_obrigatorios") or []
+    }
+    return {**ROTULOS, **campos}, ("servico", "descricao", *campos)
+
+
 def _validar() -> None:
     erro = erro_descricao(st.session_state.get(CAMPO_DESCRICAO))
     st.session_state[ERROS] = {"descricao": erro} if erro else {}
@@ -109,7 +128,7 @@ def _formulario(formais: list[Servico]) -> None:
     erros: dict[str, str] = st.session_state.get(ERROS, {})
     por_codigo = {s["codigo"]: s for s in formais}
     with painel("nova"):
-        resumo(erros, ROTULOS, ("servico", "descricao"))
+        resumo(erros, *_rotulos_e_ordem(por_codigo.get(sessao.rascunho(CAMPO_SERVICO), formais[0])))
         mostrar_aviso(st.session_state.get(AVISO))
         st.write(FRASE_OBRIGATORIOS)
 
@@ -161,29 +180,28 @@ def _enviar(servico: Servico) -> None:
         with st.spinner(MSG_ENVIO):
             criada = sessao.cliente().solicitacoes_criar(corpo, sessao.chave_idempotencia(PREFIXO, corpo))  # type: ignore[arg-type]
     except ErroApi as erro:
-        _tratar_falha(erro)
+        _tratar_falha(erro, servico)
         return
     _limpar_formulario()
     st.session_state[CRIADA] = criada
     st.rerun()
 
 
-def _tratar_falha(erro: ErroApi) -> None:
+def _tratar_falha(erro: ErroApi, servico: Servico) -> None:
     """422 volta ao formulário com o erro no campo; os outros erros ficam no topo da revisão."""
     novo: Aviso
     if erro.status == 422:
-        erros = erros_da_api(erro, {"servico": "servico", "descricao": "descricao"})
+        nomes = [c["nome"] for c in servico.get("campos_obrigatorios") or []]
+        erros = erros_por_campo(erro.erros, nomes)
         if erros:
             _ir_para("formulario")
             st.session_state[ERROS] = erros
             st.rerun()
-        novo = aviso("erro", erro.mensagem_amigavel)
+        novo = aviso("erro", texto_do_erro(erro))
     elif erro.tipo_curto == "em-andamento":
-        novo = aviso("info", erro.mensagem_amigavel)
-    elif erro.tecnico:
-        novo = aviso("erro", erro.mensagem_amigavel, erro.codigo_suporte)
+        novo = aviso("info", texto_do_erro(erro))
     else:
-        novo = aviso("erro", erro.mensagem_amigavel or MSG_FALHA)
+        novo = aviso_do_erro(erro)
     st.session_state[AVISO] = novo
     st.rerun()
 
@@ -231,7 +249,9 @@ def _protocolo_criado(criada: SolicitacaoDetalhe) -> None:
         st.success("Recebemos seu pedido.", icon=":material/check_circle:")
         st.markdown("**Número do protocolo**")
         st.code(protocolo, language=None)
-        st.markdown(f"Anote o número: {protocolo}. Ele também está em 'Minhas solicitações'.")
+        st.markdown(
+            f"Anote o número: {escapar_markdown(protocolo)}. Ele também está em 'Minhas solicitações'."
+        )
         email = (sessao.usuario() or {}).get("email_mascarado")
         if email:
             st.markdown(f"Enviamos uma confirmação para {escapar_markdown(email)}.")
