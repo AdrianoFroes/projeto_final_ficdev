@@ -39,6 +39,7 @@ TIPO_NAO_AUTENTICADO = "https://seplag-ia.exemplo.gov.br/problemas/nao-autentica
 AUTH = PREFIXO_V1 + "/auth"
 CPF_EXISTENTE = formatar_cpf(gerar_cpf("529982247"))
 CPF_NOVO = formatar_cpf(gerar_cpf("111444777"))
+CPF_OUTRO = formatar_cpf(gerar_cpf("222333444"))
 ACEITE = {"termo_uso_versao": "1.0", "politica_privacidade_versao": "1.0"}
 
 
@@ -277,16 +278,26 @@ def _roteiro(cli: TestClient, relogio: Relogio, desafio_id: str, errado) -> list
     return formas
 
 
-def test_nenhuma_resposta_revela_se_a_conta_existe(cli, notif, relogio) -> None:
+@pytest.mark.parametrize(
+    ("cpf_repetido", "email_repetido"),
+    [
+        (CPF_EXISTENTE, "outra.pessoa@exemplo.gov.br"),
+        (CPF_OUTRO, "maria.ficticia@exemplo.gov.br"),
+    ],
+    ids=["cpf_repetido_email_novo", "email_repetido_cpf_novo"],
+)
+def test_nenhuma_resposta_revela_se_a_conta_existe(cli, notif, relogio, cpf_repetido, email_repetido) -> None:
     """Conta já cadastrada (desafio fictício) x conta nova (real): mesmas respostas, passo a passo.
 
     Cobre código errado, a 5ª tentativa, depois do esgotado, o reenvio e o vencido. Só existem
-    duas formas de 401, e o fictício nunca produz uma terceira.
+    duas formas de 401, e o fictício nunca produz uma terceira. Status, corpo e cabeçalhos são
+    iguais; os riscos residuais (tempo, canal por fora) estão em docs/seguranca/ameacas.md.
     """
     existente = _cadastrar(cli, CPF_EXISTENTE, "maria.ficticia@exemplo.gov.br")
     assert _confirmar(cli, existente, notif.ultimo_codigo(existente)).status_code == 204
     inicio = relogio.agora
-    ficticio = _cadastrar(cli, CPF_EXISTENTE, "outra.pessoa@exemplo.gov.br")  # CPF já cadastrado
+    ficticio = _cadastrar(cli, cpf_repetido, email_repetido)
+    assert ficticio not in {c["desafio_id"] for c in notif.codigos}  # nenhum código enviado
     real = _cadastrar(cli, CPF_NOVO, "joao.ficticio@exemplo.gov.br")
     enviados = len(notif.codigos)
 
