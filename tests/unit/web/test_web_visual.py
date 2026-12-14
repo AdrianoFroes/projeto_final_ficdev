@@ -1,6 +1,8 @@
 """Renderização Streamlit dos componentes base, sem navegador (AppTest)."""
 
 import pytest
+from componentes.situacao import rotulo_situacao
+from estilo.preferencias import PreferenciasAcessibilidade
 from streamlit.testing.v1 import AppTest
 
 
@@ -46,6 +48,21 @@ def test_apoios_e_prazos_aparecem_em_texto(app):
     assert "Estamos analisando seu pedido." in textos
     assert "Falta uma informação. Envie até 31/12/2026." in textos
     assert "Prazo: 20/12/2026" in textos
+
+
+def test_selo_do_solicitante_em_aguardando_revisao_diz_em_analise(app):
+    selos = [m.value for m in app.markdown if "-badge[" in m.value]
+    assert any("Em análise" in selo for selo in selos)
+    assert not any("Aguardando revisão" in m.value for m in app.markdown)
+
+
+def test_rotulo_situacao_none_levanta():
+    with pytest.raises(ValueError):
+        rotulo_situacao(None)  # type: ignore[arg-type]
+
+
+def test_de_query_params_vazio_devolve_o_padrao():
+    assert PreferenciasAcessibilidade.de_query_params({}) == PreferenciasAcessibilidade()
 
 
 def test_resumo_de_erros_vazio_nao_renderiza():

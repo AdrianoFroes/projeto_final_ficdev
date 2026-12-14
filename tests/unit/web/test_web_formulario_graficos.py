@@ -12,9 +12,18 @@ def test_rotulo_campo_simples():
 def test_rotulo_campo_com_ajuda_opcional_e_erro_na_ordem():
     assert rotulo_campo("CPF", ajuda="só números") == "CPF (só números)"
     assert rotulo_campo("Telefone", opcional=True) == "Telefone (opcional)"
+    assert rotulo_campo("Telefone", ajuda="com DDD", opcional=True) == "Telefone (com DDD) (opcional)"
     assert (
         rotulo_campo("CPF", erro="este CPF não é válido", ajuda="só números", opcional=True)
-        == "CPF (só números) (opcional) — erro: este CPF não é válido"
+        == "CPF (opcional) — erro: este CPF não é válido (só números)"
+    )
+
+
+def test_rotulo_campo_erro_antes_da_ajuda_como_no_wireframe():
+    # wireframes §1.4: "CPF — erro: este CPF não é válido (só números ou com pontos e traço)"
+    assert (
+        rotulo_campo("CPF", erro="este CPF não é válido", ajuda="só números ou com pontos e traço")
+        == "CPF — erro: este CPF não é válido (só números ou com pontos e traço)"
     )
 
 
