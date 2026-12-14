@@ -220,6 +220,8 @@ sequenceDiagram
     note over W,A: Toda chamada envia Bearer JWT. Em 401, o cliente usa o refresh (com rotação). Logout revoga a sessão.
 ```
 
+**Código errado x código esgotado (contrato 1.5.0, #115).** Em `confirmar-email`, `2fa` e `senha/redefinicao`, o 401 tem dois `type`: `.../nao-autenticado` (código errado com tentativa sobrando, desafio desconhecido ou já usado) e `.../codigo-esgotado` (desafio vencido ou com 5 tentativas erradas). O cadastro de CPF ou e-mail já cadastrado e a recuperação de conta inexistente gravam um **desafio fictício** (sem destinatário e nunca aceito), que esgota e vence como o real: status, corpo e cabeçalhos não revelam se a conta existe. Regras de reenvio e de recomeço: item 12 de `info.description` em [`contracts/openapi.yaml`](../contracts/openapi.yaml). Riscos residuais: [`docs/seguranca/ameacas.md`](seguranca/ameacas.md).
+
 ## 6. Estados da solicitação
 
 ```mermaid

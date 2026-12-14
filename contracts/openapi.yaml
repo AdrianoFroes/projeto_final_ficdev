@@ -139,18 +139,28 @@ info:
         `tokens_saida`, `custo_usd`, `latencia_ms`) são obrigatórios e podem vir `null`. Mesma regra
         de `audit.chamada_llm` e do `RegistroExecucao` do cliente LLM. O cliente mostra
         "desconhecido" e nunca soma `null` como 0.
-    12. **Código esgotado (1.5.0, #115, RF14/RF15):** em `auth_confirmar_email`, `auth_verificar_2fa`
-        e `auth_redefinir_senha` o 401 tem dois `type` (resposta `NaoAutenticadoCodigo`):
-        `.../nao-autenticado` (código errado e ainda há tentativa; desafio desconhecido, de outra
-        finalidade ou já usado) e `.../codigo-esgotado` (desafio vencido, 10 min, ou com 5
-        tentativas erradas, inclusive a 5ª: o certo também não vale mais). O status continua 401
-        para não quebrar quem trata pelo status. Esgotado por tentativas dentro dos 10 min:
-        `POST /v1/auth/codigo/reenvio` manda outro código e zera as tentativas. Vencido: o reenvio
-        não renova (regra da 1.0); a pessoa recomeça a etapa (cadastro de novo com o mesmo e-mail,
-        login ou novo pedido de recuperação). A web distingue os dois pelo `expira_em` do
-        `DesafioCodigo`. Nenhuma das duas formas de 401 revela se a conta existe: o desafio
-        fictício (cadastro de conta já existente, recuperação de conta inexistente) conta
-        tentativas, vence, é renovado no reenvio e esgota como o real.
+    12. **Código esgotado (1.5.0, #115, RF13/RF14/RF15):** em `auth_confirmar_email`,
+        `auth_verificar_2fa` e `auth_redefinir_senha` o 401 tem dois `type` (resposta
+        `NaoAutenticadoCodigo`): `.../nao-autenticado` (código errado e ainda há tentativa; desafio
+        desconhecido, de outra finalidade ou já usado) e `.../codigo-esgotado` (desafio vencido,
+        10 min, ou com 5 tentativas erradas, inclusive a 5ª: o certo também não vale mais). O status
+        continua 401 para não quebrar quem trata pelo status. O que a web faz no `codigo-esgotado`:
+        - **Reenvio:** `POST /v1/auth/codigo/reenvio` manda outro código e zera as tentativas, até 5
+          vezes por desafio, e só se o desafio ainda não venceu. Fora disso, responde o mesmo 202 e
+          nada muda (regra da 1.0).
+        - **Venceu ou não:** a web decide pelo `expira_em` **original** (o do 202 do cadastro, do
+          `etapa: "2fa"` do login ou do pedido de recuperação), nunca pelo do 202 do reenvio, que
+          vem sempre igual, mesmo quando o reenvio não renovou. Antes do `expira_em` original,
+          oferece o reenvio; depois dele, recomeça a etapa.
+        - **Esgotado logo na 1ª tentativa depois de um reenvio:** o reenvio não renovou (venceu ou
+          os 5 reenvios acabaram). A pessoa recomeça a etapa: cadastro de novo com o mesmo e-mail,
+          login ou novo pedido de recuperação.
+        - **Recadastro de conta pendente:** só reenvia o código (num desafio novo, que invalida o
+          anterior) e nunca troca a senha nem os dados; quem esqueceu a senha usa a recuperação.
+        Status, corpo e cabeçalhos não revelam se a conta existe: o desafio fictício (cadastro de
+        CPF ou e-mail já cadastrado, recuperação de conta inexistente) conta tentativas, vence, é
+        renovado no reenvio e esgota como o real, e nunca é aceito. Riscos residuais (tempo de
+        resposta do reenvio, canal por fora): `docs/seguranca/ameacas.md`, seção #115.
   contact:
     name: Squad Núcleo (issue com label contrato)
   license:
@@ -273,16 +283,20 @@ paths:
       summary: Confirma o e-mail com o código de 6 dígitos e ativa a conta
       description: |
         Código de 6 dígitos, validade de 10 min, 5 tentativas, uso único (RF13, RNF-SEG-03).
-        401 com dois `type` (1.5.0, #115; resposta `NaoAutenticadoCodigo`):
-        - `.../nao-autenticado`: código errado (ainda há tentativa), desafio desconhecido ou já usado.
-          A web diz "código incorreto" e deixa tentar de novo.
+        401 com dois `type` (1.5.0, #115; resposta `NaoAutenticadoCodigo`; regras no item 12 de
+        `info.description`):
+        - `.../nao-autenticado`: código errado (ainda há tentativa), desafio desconhecido ou já usado
+          (inclusive o desafio anterior a um recadastro). A web diz "código incorreto" e deixa
+          tentar de novo.
         - `.../codigo-esgotado`: desafio vencido ou com 5 tentativas erradas (a 5ª já responde
-          assim). Se ainda está nos 10 min, a web oferece `POST /v1/auth/codigo/reenvio` (novo
-          código, tentativas zeradas); se venceu, o reenvio não renova e a pessoa refaz o cadastro
-          com o mesmo e-mail, que manda um código novo para a conta pendente.
-        O `desafio_id` do cadastro de CPF ou e-mail já existente é fictício e responde exatamente
-        igual (errado → `nao-autenticado`; 5 erros ou vencido → `codigo-esgotado`): a resposta
-        nunca revela se a conta existe.
+          assim). Antes do `expira_em` do 202 do cadastro, a web oferece o reenvio (até 5 vezes;
+          tentativas zeradas). Depois dele, ou se o esgotado vier logo na 1ª tentativa depois de
+          um reenvio, a pessoa refaz o cadastro com o mesmo e-mail: para a conta pendente, isso só
+          manda um código novo (o anterior deixa de valer) e nunca troca a senha nem os dados;
+          quem esqueceu a senha usa a recuperação.
+        O `desafio_id` do cadastro de CPF ou e-mail já cadastrado é fictício e responde exatamente
+        igual (errado → `nao-autenticado`; 5 erros ou vencido → `codigo-esgotado`): status, corpo e
+        cabeçalhos não revelam se a conta existe.
       security: []
       x-permissao: publico
       parameters:
@@ -377,11 +391,12 @@ paths:
         Código de 6 dígitos, validade de 10 min, 5 tentativas, uso único (RF14, RNF-SEG-03).
         Logo depois de receber os tokens, a web chama `GET /v1/auth/eu` para ler
         `aceites_pendentes`; ausência do campo equivale a `[]`.
-        401 com dois `type` (1.5.0, #115; resposta `NaoAutenticadoCodigo`): `.../nao-autenticado`
-        para código errado com tentativa sobrando (ou desafio desconhecido ou já usado) e
-        `.../codigo-esgotado` para desafio vencido ou com 5 tentativas erradas (a 5ª já responde
-        assim). No esgotado, a web oferece o reenvio dentro dos 10 min e, se venceu, volta ao
-        login. Mesma regra de
+        401 com dois `type` (1.5.0, #115; resposta `NaoAutenticadoCodigo`; regras no item 12 de
+        `info.description`): `.../nao-autenticado` para código errado com tentativa sobrando (ou
+        desafio desconhecido ou já usado) e `.../codigo-esgotado` para desafio vencido ou com 5
+        tentativas erradas (a 5ª já responde assim). No esgotado, antes do `expira_em` do
+        `etapa: "2fa"` do login, a web oferece o reenvio (até 5 vezes); depois dele, ou se o
+        esgotado vier logo na 1ª tentativa depois de um reenvio, volta ao login. Mesma regra de
         `auth_confirmar_email` (implementação na F3, #36).
       security: []
       x-permissao: publico
@@ -507,14 +522,17 @@ paths:
       summary: Define nova senha forte com o código; invalida todas as sessões (RF15)
       description: |
         Código de 6 dígitos, validade de 10 min, 5 tentativas, uso único (RF15, RNF-SEG-03).
-        401 com dois `type` (1.5.0, #115; resposta `NaoAutenticadoCodigo`): `.../nao-autenticado`
-        para código errado com tentativa sobrando (ou desafio desconhecido ou já usado) e
-        `.../codigo-esgotado` para desafio vencido ou com 5 tentativas erradas (a 5ª já responde
-        assim); a web oferece o reenvio dentro dos 10 min e, se venceu, um novo pedido de
-        recuperação. O `desafio_id` de
-        `auth_iniciar_recuperacao_senha` para conta inexistente é fictício e responde exatamente
-        igual ao real: nunca uma terceira forma, então a resposta não revela se a conta existe.
-        A senha só é validada (422) depois do código certo. Implementação na F3 (#36).
+        401 com dois `type` (1.5.0, #115; resposta `NaoAutenticadoCodigo`; regras no item 12 de
+        `info.description`): `.../nao-autenticado` para código errado com tentativa sobrando (ou
+        desafio desconhecido ou já usado) e `.../codigo-esgotado` para desafio vencido ou com 5
+        tentativas erradas (a 5ª já responde assim). No esgotado, antes do `expira_em` do 202 de
+        `auth_iniciar_recuperacao_senha`, a web oferece o reenvio (até 5 vezes); depois dele, ou se
+        o esgotado vier logo na 1ª tentativa depois de um reenvio, faz um novo pedido de
+        recuperação. O `desafio_id` de `auth_iniciar_recuperacao_senha` para conta inexistente é
+        fictício e responde exatamente igual ao real, nunca com uma terceira forma: status, corpo e
+        cabeçalhos não revelam se a conta existe. O formato do corpo é validado antes (422 de
+        schema); a política completa da senha nova (RNF-SEG-01), só depois do código certo.
+        Implementação na F3 (#36).
       security: []
       x-permissao: publico
       parameters:
@@ -3252,12 +3270,13 @@ components:
         - `.../nao-autenticado`: código errado e ainda há tentativa; desafio desconhecido, de outra
           finalidade ou já usado. Mensagem genérica.
         - `.../codigo-esgotado` (schema `ProblemaCodigoEsgotado`): desafio vencido (10 min) ou com
-          5 tentativas erradas, contando a 5ª. Nem o código certo vale mais. Dentro dos 10 min, o
-          reenvio manda outro código; vencido, a pessoa recomeça a etapa (o reenvio não renova).
+          5 tentativas erradas, contando a 5ª. Nem o código certo vale mais. Antes de vencer, o
+          reenvio manda outro código (até 5 vezes); vencido, a pessoa recomeça a etapa (o reenvio
+          não renova).
         Continua 401 de propósito: quem trata só o status segue funcionando. Desafio real e
         fictício (conta inexistente ou já cadastrada) respondem com as mesmas duas formas, nas
-        mesmas condições: a resposta não revela se a conta existe. Não há contador de tentativas
-        restantes na resposta.
+        mesmas condições: status, corpo e cabeçalhos não revelam se a conta existe. Não há contador
+        de tentativas na resposta. Regras de reenvio e de recomeço: item 12 de `info.description`.
       headers:
         X-Correlation-ID: {$ref: "#/components/headers/XCorrelationID"}
         WWW-Authenticate: {schema: {type: string}}
@@ -3449,10 +3468,13 @@ components:
       additionalProperties: true
     ProblemaCodigoEsgotado:
       description: |
-        Problema do desafio de código esgotado (5 tentativas erradas) ou vencido (10 min), 401 de
-        `auth_confirmar_email`, `auth_verificar_2fa` e `auth_redefinir_senha` (1.5.0, #115). A ação
-        da pessoa é conseguir um código novo (reenvio dentro dos 10 min ou recomeçar a etapa). Vale
-        igual para desafio real e fictício (não revela conta).
+        Schema **documental** (nenhuma resposta o referencia: o 401 continua no schema `Problema`,
+        para não mudar o corpo de quem já valida por ele). Descreve o problema do desafio de
+        código esgotado (5 tentativas erradas) ou vencido (10 min), 401 de `auth_confirmar_email`,
+        `auth_verificar_2fa` e `auth_redefinir_senha` (1.5.0, #115), e é validado por teste contra
+        o exemplo `codigo_esgotado` e contra a resposta da API (`tests/unit/test_contrato_1_5_0.py`).
+        A ação da pessoa é conseguir um código novo (reenvio ou recomeçar a etapa, item 12 de
+        `info.description`). Vale igual para desafio real e fictício.
       allOf:
         - $ref: "#/components/schemas/Problema"
         - type: object

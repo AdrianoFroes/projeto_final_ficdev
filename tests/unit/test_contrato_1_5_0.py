@@ -138,6 +138,9 @@ def test_operacoes_com_codigo_usam_o_401_de_dois_types(por_id: dict[str, Any], o
     descricao = _txt(op["description"])
     assert "codigo-esgotado" in descricao and "nao-autenticado" in descricao
     assert "5 tentativas" in descricao
+    assert "item 12" in descricao and "até 5 vezes" in descricao
+    assert "1ª tentativa depois de um reenvio" in descricao
+    assert "não revelam se a conta existe" in descricao or operacao == "auth_verificar_2fa"
 
 
 @pytest.mark.parametrize("operacao", OPERACOES_COM_CODIGO)
@@ -189,11 +192,34 @@ def test_regra_de_compatibilidade_e_decisao_registradas(doc: dict[str, Any]) -> 
     cabecalho = CONTRATO.read_text(encoding="utf-8").split("openapi: 3.1.0")[0]
     assert "`type` novo de Problema" in _txt(cabecalho)
     descricao = _txt(doc["info"]["description"])
-    assert "Código esgotado (1.5.0, #115" in descricao
-    assert "Nenhuma das duas formas de 401 revela se a conta existe" in descricao
-    assert "o reenvio não renova" in descricao
+    assert "Código esgotado (1.5.0, #115, RF13/RF14/RF15)" in descricao
+    assert "Status, corpo e cabeçalhos não revelam se a conta existe" in descricao
+    assert "nunca revela se a conta" not in CONTRATO.read_text(encoding="utf-8")
+    assert "até 5 vezes por desafio" in descricao
+    assert "`expira_em` **original**" in descricao and "nunca pelo do 202 do reenvio" in descricao
+    assert "Esgotado logo na 1ª tentativa depois de um reenvio" in descricao
+    assert "nunca troca a senha" in descricao and "usa a recuperação" in descricao
+    assert "docs/seguranca/ameacas.md" in descricao
+    assert (Path(__file__).resolve().parents[2] / "docs" / "seguranca" / "ameacas.md").is_file()
     tipo = _txt(doc["components"]["schemas"]["Problema"]["properties"]["type"]["description"])
     assert "Lista aberta" in tipo
+
+
+def test_problema_codigo_esgotado_e_documental(doc: dict[str, Any]) -> None:
+    """O schema não é referenciado por nenhuma resposta (o 401 segue em `Problema`) e diz isso."""
+    descricao = _txt(doc["components"]["schemas"]["ProblemaCodigoEsgotado"]["description"])
+    assert "Schema **documental**" in descricao and "validado por teste" in descricao
+
+    def refs(no: Any) -> list[str]:
+        if isinstance(no, dict):
+            return [no["$ref"]] * ("$ref" in no) + [r for v in no.values() for r in refs(v)]
+        if isinstance(no, list):
+            return [r for v in no for r in refs(v)]
+        return []
+
+    usados = refs(doc["paths"]) + refs(doc["components"]["responses"])
+    assert "#/components/schemas/Problema" in usados
+    assert "#/components/schemas/ProblemaCodigoEsgotado" not in usados
 
 
 # ------------------------------------------------------------------ API (auth_confirmar_email)
