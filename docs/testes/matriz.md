@@ -139,6 +139,26 @@ Evidências completas: [`docs/evidencias/F1/29-maquina-estados.md`](../evidencia
 | RN10 com versão da IA e `ultimo_editor_id` só UUID/None (`TypeError`), `recebida` → 403, `ator_papel` no CHECK do PR #86 | `test_versao_gerada_pela_ia_*`, `test_destino_sem_transicao_*`, `test_ator_da_equipe_*`, `test_papeis_de_ator_*` | Passou | 2026-12-12 |
 | DoD: ruff, segredos, contratos, pytest, cobertura >= 80% | 608 testes; `dominio/` 99% | Passou | 2026-12-12 |
 
+## Issue #82: contrato DicionarioResposta v1 (Fase F1)
+
+Evidências completas: [`docs/evidencias/F1/82-contrato-dicionario-resposta.md`](../evidencias/F1/82-contrato-dicionario-resposta.md).
+
+| Critério de aceite | Teste / evidência | Resultado | Data |
+|---|---|---|---|
+| Schema válido (`python scripts/validar_contratos.py`) | `test_schema_valido_no_metaschema`; `validar_contratos.py` (metaschema + exemplos); `test_validar_contratos.py` | Passou | 2026-12-12 |
+| Schema gerado do Pydantic (fonte única), sem edição manual | `test_arquivo_commitado_igual_a_saida_do_gerador`; `gerar_schemas.py --verificar`; `test_verificar_falha_quando_schema_editado_a_mao`, `test_verificar_falha_quando_schema_ausente_e_nao_cria_arquivo`, `test_gerar_sobrescreve_edicao_manual_e_e_idempotente` | Passou | 2026-12-12 |
+| `campos_publicos` explícito: enum [protocolo, categoria, minuta_resposta, fontes, pendencias] | `test_anotacoes_da_lista_de_permissao`, `test_campo_publico_fora_do_enum_rejeitado`, `test_campo_publico_repetido_rejeitado`, `test_campos_publicos_tipo_errado_rejeitado_pelos_dois` | Passou | 2026-12-12 |
+| Os 4 primeiros são obrigatórios; `pendencias` opcional | `test_faltar_obrigatorio_em_campos_publicos_rejeitado`; `test_campos_publicos_todas_as_combinacoes_schema_e_pydantic_concordam` (32 subconjuntos, schema e Pydantic concordam) | Passou | 2026-12-12 |
+| Schema e Pydantic equivalentes (campo extra, tipos, padrões, revisão) | `test_campo_extra_*`, `test_valores_invalidos_rejeitados`, `test_revisao_incoerente_rejeitada`, `test_campo_obrigatorio_ausente_rejeitado_pelos_dois`, `test_minuta_vazia_rejeitada_pelos_dois` | Passou | 2026-12-12 |
+| Exemplo fictício em `contracts/exemplos/` (com e sem pendências públicas) | `test_ha_exemplo_com_e_sem_pendencias_publicadas`, `test_exemplo_valido_no_schema_e_no_pydantic` | Passou | 2026-12-12 |
+| Exemplos sem PII real (CPF válido, e-mail, telefone) | `test_exemplos_sem_cpf_email_ou_telefone_reais`, `test_detector_de_cpf_reconhece_cpf_valido_e_ignora_mascarado` | Passou | 2026-12-12 |
+| API filtra só por lista de permissão (nunca bloqueio) | `test_projetar_publico_so_lista_de_permissao`, `test_pendencias_so_quando_listada`, `test_projetar_publico_model_construct_com_campo_interno_em_campos_publicos_e_rejeitado` (10 campos internos), `..._model_construct_com_campo_extra_nao_vaza`, `..._model_construct_incompleto_e_rejeitado_sem_keyerror`, `..._instancia_mutada_e_revalidada`, `test_projetar_publico_revalida_modelo_burlado`, `..._pendencias_listada_mas_vazia_devolve_lista_vazia`, `..._rejeita_entrada_que_nao_e_dicionario_valido` | Passou | 2026-12-12 |
+| Ressalvas da revisão: PII fora das mensagens de erro, datas/fuso/URL iguais no schema e no Pydantic, justificativa sem espaços, valor em lista | `test_erro_de_validacao_nao_expoe_valor`, `test_concordancia_schema_pydantic_em_formatos` (10 casos), `test_justificativa_so_com_espacos_rejeitada_pelo_pydantic`, `test_valor_extraido_aceita_lista_de_escalares` | Passou | 2026-12-12 |
+| Compatível com `contracts/openapi.yaml` | `test_enums_iguais_ao_openapi`, `test_protocolo_igual_ao_openapi`, `test_chaves_e_obrigatorios_compativeis_com_openapi`, `test_projecao_publica_cabe_na_resposta_publicada` | Passou | 2026-12-12 |
+| Alinhamento com o OpenAPI 1.3.0: `CodigoPendencia` igual ao OpenAPI, `fonte_prazo`/`prazo_interno_simulacao` (prazo exige exatamente um), `FUNDAMENTACAO_INSUFICIENTE` fora da projeção | `test_enums_iguais_ao_openapi[CodigoPendencia]`, `test_contrato_dicionario_resposta_1_3.py::test_prazo_*`, `::test_fundamentacao_insuficiente_nunca_vai_ao_solicitante`, `::test_projecao_publica_respeita_a_lista_de_permissao_de_codigos` | Passou | 2026-12-13 |
+| Citações coerentes: `indice` único, `[n]` existente, `orientacao_fornecida` com fonte não revogada | `::test_indice_de_fonte_repetido_e_recusado`, `::test_minuta_citando_fonte_inexistente_e_recusada`, `::test_orientacao_fornecida_exige_fonte_nao_revogada` | Passou | 2026-12-13 |
+| DoD: pytest, ruff, segredos, contratos, cobertura >= 80% | 1840 passed, 17 skipped (banco), após integrar `develop`; `contratos.py` 100%, total 99,78% | Passou | 2026-12-13 |
+
 ## Issue #27: RBAC, papéis e permissões + `exige()` (Fase F1, parte sem banco)
 
 Evidências completas: [`docs/evidencias/F1/27-rbac.md`](../evidencias/F1/27-rbac.md).
