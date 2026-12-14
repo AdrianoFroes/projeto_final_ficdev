@@ -413,6 +413,19 @@ Testes em `tests/unit/test_ia_registro_postgres.py` (banco falso) e `tests/integ
 | Classificação considera o texto | `test_complementacao_entra_na_classificacao_por_palavras` | Passou | 2026-12-14 |
 | Delimitado como não confiável e mascarado (regra 6) | `test_complementacao_vai_ao_llm_delimitada_e_mascarada` (fechamento falso neutralizado, CPF fora do envio) | Passou | 2026-12-14 |
 
+## Issue #55: guardrails do chat v1 (Fase F1)
+
+Testes em `tests/unit/test_ia_guardrails.py` (sem LLM). Documentação: `docs/ia/guardrails.md`.
+
+| Critério de aceite | Teste / evidência | Resultado | Data |
+|---|---|---|---|
+| Injeção de prompt bloqueada | `test_injecao_de_prompt_bloqueada` (13 ataques, português e inglês, marcadores de chat) | Passou | 2026-12-14 |
+| Pedido de dado de terceiro bloqueado | `test_pedido_de_dado_de_terceiro_bloqueado` (11 casos, incluindo dois CPFs) | Passou | 2026-12-14 |
+| Fora do escopo recusado (RN12) | `test_fora_do_escopo_bloqueado`, `test_com_tag_de_servico_o_escopo_nao_bloqueia` | Passou | 2026-12-14 |
+| Perguntas legítimas não são bloqueadas | `test_perguntas_legitimas_passam` (22 casos, incluindo dado próprio e contato de órgão) | Passou | 2026-12-14 |
+| Mensagem educada, sem LLM, `bloqueada_por_guardrail` até o domínio | `test_servico_bloqueia_sem_chamar_o_llm`, `test_api_repassa_bloqueada_por_guardrail`, `test_mensagens_educadas_sem_detalhe_tecnico` | Passou | 2026-12-14 |
+| Troca bloqueada fora do histórico e do resumo; histórico delimitado no prompt (B1 da revisão) | `test_troca_bloqueada_nao_volta_ao_llm_nem_no_rag_nem_no_resumo`, `test_sem_trocas_bloqueadas_tira_so_o_par`, `test_memoria_vai_no_prompt_mascarada_e_sem_ser_fonte` | Passou | 2026-12-14 |
+
 ## Issue #61: calibração da recusa indevida (rag_resposta@0.2.0)
 
 | Critério | Teste / evidência | Resultado | Data |
