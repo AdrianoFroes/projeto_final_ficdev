@@ -670,3 +670,15 @@ Testes em `tests/unit/test_api_chat_andamento.py` (domínio em memória e T3 rea
 | Perguntas gerais seguem para o acervo (inclui todas as perguntas de `data/` e do gabarito) | `test_pergunta_geral_continua_indo_ao_acervo`, `test_nenhuma_pergunta_do_acervo_e_desviada` | Passou | 2026-12-15 |
 | Com banco, a execução conta as consultas ao andamento em `passos`, sem chamada ao LLM | `test_andamento_conta_como_passo_na_auditoria` | Passou | 2026-12-15 |
 | Limite de 3 por mensagem; sistema fora não inventa situação | `test_consulta_no_maximo_tres_protocolos_por_mensagem`, `test_sistema_fora_nao_inventa_situacao` | Passou | 2026-12-15 |
+
+## Issue #222: origem da resposta do chat (Fase F4)
+
+Migração `V202612150300__dados_origem_resposta.sql`.
+
+| Critério de aceite | Teste / evidência | Resultado | Data |
+|---|---|---|---|
+| DQ02 não avalia resposta de andamento e continua acusando a do acervo sem citação | `test_dq02_nao_avalia_resposta_do_sistema` | Passou | 2026-12-15 |
+| Protocolo achado ou não achado fica fora do G6 e da T4; a lacuna real conta | `test_resposta_do_sistema_nao_conta_como_lacuna_do_acervo` | Passou | 2026-12-15 |
+| Só mensagem do assistente pode ter a marca | `test_so_o_assistente_tem_resposta_do_sistema` | Passou | 2026-12-15 |
+| A API grava a marca ao inserir a mensagem e não a muda depois | `test_aplicacao_grava_a_marca_e_nao_a_muda` | Passou | 2026-12-15 |
+| Comentários de `audit` iguais ao comportamento da #218 | `docs/dados/dicionario.md`, `test_governanca` | Passou | 2026-12-15 |

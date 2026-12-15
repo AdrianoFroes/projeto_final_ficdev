@@ -15,6 +15,7 @@ Guia para quem vai ler ou gravar nas tabelas dos schemas `app` e `audit` (e em `
 | `..1806__dados_papel_aplicacao` | papel `seplag_app` e os direitos dele |
 | `V202612141000__dados_controle_processamento` | trava e checkpoint do processamento automático da solicitação (#148) |
 | `V202612150200__dados_ajustes_revisao_86` | desafio fictício sem uso e `UPDATE` por coluna em `app.otp`, texto de comentário (#151) |
+| `V202612150300__dados_origem_resposta` | `app.mensagem.resposta_do_sistema`, para o andamento no chat não contar como lacuna do acervo (#222) |
 
 Todas as tabelas e colunas estão no [dicionário de dados](dicionario.md); os termos, no [glossário](glossario.md); o caminho dos dados, na [linhagem](linhagem.md).
 

@@ -182,10 +182,11 @@ Mensagens das conversas
 | `conteudo_cifrado` | `bytea` |  |  | Texto da mensagem, cifrado (ver ADR de criptografia). Pode conter dado pessoal digitado pelo usuário |
 | `tags` | `text[]` |  |  | Serviços da pergunta |
 | `ordem` | `bigint` |  |  | Ordem de gravação. Use para ordenar: criado_em repete dentro da mesma transação |
-| `teve_evidencia` | `boolean` | sim |  | Se a resposta teve fonte no acervo. Nulo nas mensagens do usuário |
+| `teve_evidencia` | `boolean` | sim |  | Se a resposta teve fonte: no acervo ou, quando resposta_do_sistema, no próprio sistema. Nulo nas mensagens do usuário |
 | `oferta_solicitacao` | `boolean` |  |  | Se a resposta ofereceu abrir solicitação |
 | `bloqueada_por_guardrail` | `boolean` |  |  | Se um guardrail bloqueou a resposta |
 | `criado_em` | `timestamp with time zone` |  |  | Envio |
+| `resposta_do_sistema` | `boolean` |  |  | Se a resposta foi montada com dados do próprio sistema (ex.: andamento de protocolo), sem consultar o acervo. Fica fora da DQ02, do G6 e da T4 |
 
 ### `app.notificacao`
 
@@ -295,7 +296,7 @@ Resultado de cada etapa do processamento automático, para retomar de onde parou
 | `status` | `text` |  |  | Resultado. Valores: `concluida`, `erro` |
 | `saida_cifrado` | `bytea` | sim |  | Saída da etapa, cifrada (ver ADR de criptografia): pode ter texto de anexo. O banco apaga quando a solicitação termina |
 | `erro_codigo` | `text` | sim |  | Só o código do erro, nunca a mensagem |
-| `execucao_id` | `uuid` |  |  | Execução que gravou. Sem chave estrangeira: a linha em audit.execucao_agente é gravada no fim |
+| `execucao_id` | `uuid` |  |  | Execução que gravou. Sem chave estrangeira: a gravação da linha em audit.execucao_agente pode falhar sem parar o processamento |
 | `concluida_em` | `timestamp with time zone` |  |  | Fim da etapa |
 
 ### `app.protocolo_sequencia`
@@ -418,7 +419,7 @@ Solicitações formais (RF01)
 | `criado_em` | `timestamp with time zone` |  |  | Recebimento |
 | `atualizado_em` | `timestamp with time zone` |  |  | Última alteração |
 | `processando_ate` | `timestamp with time zone` | sim |  | Até quando uma execução tem a solicitação só para ela. Nulo ou vencido = livre. Só quem pegou libera |
-| `processando_execucao_id` | `uuid` | sim |  | Última execução que pegou a solicitação. Sem chave estrangeira: a linha em audit.execucao_agente é gravada no fim |
+| `processando_execucao_id` | `uuid` | sim |  | Última execução que pegou a solicitação. Sem chave estrangeira: a trava é pega antes de a linha em audit.execucao_agente abrir, e a gravação dela pode falhar |
 
 ### `app.transicao_permitida`
 
@@ -831,7 +832,7 @@ Uma linha por pergunta do chat com a resposta. Mensagens seguidas do usuário co
 | `data` | `date` |  | FK → gold.dim_tempo | Dia da última mensagem da interação (America/Cuiaba) |
 | `ocorrida_em` | `timestamp with time zone` |  |  | Horário da última mensagem da interação |
 | `servicos` | `text[]` |  |  | Serviços da pergunta; sem eles, os da conversa; sem nenhum, NAO_INFORMADO. Pode ter mais de um: a soma por serviço passa do total |
-| `teve_evidencia` | `boolean` | sim |  | Se a resposta teve fonte no acervo. Nulo sem resposta ou com resposta bloqueada por guardrail |
+| `teve_evidencia` | `boolean` | sim |  | Se a resposta teve fonte no acervo. Nulo sem resposta, com resposta bloqueada por guardrail ou com resposta do sistema (ex.: andamento de protocolo) |
 | `avaliacao` | `text` | sim |  | positivo ou negativo. Nula sem feedback |
 | `conversa_com_solicitacao` | `boolean` |  |  | Se a conversa gerou solicitação. Repete em todas as linhas da conversa |
 | `custo_usd` | `numeric(14,8)` |  |  | Custo conhecido das chamadas de IA ligadas às mensagens, em dólares |
@@ -1011,7 +1012,7 @@ Chamadas a modelos de IA, com consumo e custo. Só metadados, nunca o texto envi
 | Coluna | Tipo | Pode faltar | Chave | Descrição |
 |---|---|---|---|---|
 | `id` | `uuid` |  | PK | Identificador desta chamada (chamada_id no cliente LLM) |
-| `execucao_id` | `uuid` | sim | FK → audit.execucao_agente | Execução do agente, que reúne várias chamadas. Nula em chamada avulsa (ex.: título da conversa) |
+| `execucao_id` | `uuid` | sim | FK → audit.execucao_agente | Execução do agente, que reúne várias chamadas. O título da conversa fica na execução da mensagem que o gerou. Nula em chamada avulsa ou se a execução não foi gravada |
 | `operacao` | `text` |  |  | Tipo de chamada: completar, completar_estruturado, transmitir, embeddings, ocr (visão) ou transcricao (áudio). Valores: `completar`, `completar_estruturado`, `transmitir`, `embeddings`, `ocr`, `transcricao` |
 | `modelo` | `text` |  |  | Modelo usado |
 | `prompt_versao` | `text` | sim |  | Prompt e versão, no formato nome@1.2.3 |
@@ -1050,20 +1051,20 @@ Eventos de auditoria. Só aceita INSERT, por trigger e porque o papel seplag_app
 
 ### `audit.execucao_agente`
 
-Execuções do agente e do workflow (RF12)
+Execuções do agente e do workflow (RF12). A linha abre no início, em_andamento, e é fechada no fim com status, custo e erro
 
 | Coluna | Tipo | Pode faltar | Chave | Descrição |
 |---|---|---|---|---|
 | `id` | `uuid` |  | PK | Identificador |
 | `alvo` | `text` |  |  | Tipo da execução (TipoExecucaoAgente no contrato). Valores: `chat`, `processar_solicitacao`, `relatorio_gerencial` |
 | `alvo_id` | `uuid` | sim |  | O que foi processado: id da mensagem (chat), da solicitação ou do relatório, conforme alvo |
-| `status` | `text` |  |  | Andamento. interrompida: encerrada no meio (tempo limite da hospedagem, deploy ou queda). Valores: `em_andamento`, `concluida`, `erro`, `interrompida` |
+| `status` | `text` |  |  | Andamento. em_andamento: aberta e ainda não fechada. interrompida: encerrada no meio (tempo limite da hospedagem, deploy ou queda). Se o processo morrer, a linha só vira interrompida quando outra execução do mesmo alvo começa; no chat, continua em_andamento. Valores: `em_andamento`, `concluida`, `erro`, `interrompida` |
 | `passos` | `integer` |  |  | Etapas executadas |
-| `custo_usd` | `numeric(14,8)` | sim |  | Custo total em dólares. Nulo se o custo de alguma chamada for desconhecido |
+| `custo_usd` | `numeric(14,8)` | sim |  | Custo total em dólares. Nulo se o custo de alguma chamada for desconhecido, enquanto em_andamento ou se a execução foi interrompida |
 | `erro` | `text` | sim |  | Código do erro. Anulado pela retenção ou pela anonimização do titular |
 | `correlation_id` | `text` | sim |  | Liga a execução aos logs da requisição |
 | `iniciado_em` | `timestamp with time zone` |  |  | Início |
-| `concluido_em` | `timestamp with time zone` | sim |  | Fim |
+| `concluido_em` | `timestamp with time zone` | sim |  | Fim. Nulo enquanto em_andamento |
 
 ### Funções de `audit`
 
