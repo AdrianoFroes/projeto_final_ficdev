@@ -587,6 +587,35 @@
   }
 }
 
+/* ---------- Dashboard (E05, #70; protótipo: .metrics/.metric e .panel) ---------- */
+/* Indicadores: cartões brancos na grade automática, número grande em azul (protótipo: .metric strong). */
+.st-key-sx_grade_indicadores {
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  margin-bottom: 0.75rem;
+}
+[class*="st-key-sx_painel_indicador_"] {
+  padding: 1rem;
+  gap: 0.25rem;
+}
+.stApp [class*="st-key-sx_painel_indicador_"] [data-testid="stMetricLabel"] p {
+  color: var(--sx-texto);
+  font-size: var(--sx-tipo-pequeno);
+  white-space: normal;
+}
+.stApp [class*="st-key-sx_painel_indicador_"] [data-testid="stMetricValue"] {
+  color: var(--sx-primaria);
+  font-weight: 700;
+}
+/* Um painel por visualização, com espaço entre eles (o protótipo usa margin: 14px 0). */
+.st-key-sx_painel_filtros,
+[class*="st-key-sx_painel_vis_"] {
+  height: auto;
+  margin: 0.875rem 0;
+}
+.st-key-sx_filtros_acoes {
+  gap: 0.75rem;
+}
+
 /* ---------- Assistente (S08–S12, #66; protótipo: .panel, .chatbody, .bubble, .compose) ---------- */
 /* Duas colunas: "Conversas" (~1/4) à esquerda e o chat à direita. No celular o Streamlit empilha as
    colunas; o painel de conversas desce para baixo do chat (o chat é o que a pessoa veio usar). */

@@ -58,6 +58,18 @@ com protocolo próprio (abrir o de outro perfil dá 404). Protocolos criados com
 `SEPLAG-AAAA-000500`. Documentos enviados ficam só na memória da sessão (`mock_estado`); a mesma
 `Idempotency-Key` com o mesmo corpo devolve a solicitação já criada, como na API.
 
+Para ver o Dashboard (E05, #70) como gestor:
+
+```bash
+MOCK=1 MOCK_ENTRAR_COMO=gestor streamlit run web/Inicio.py
+```
+
+A API ainda não tem as rotas `GET /v1/dashboard/*`; no MOCK, `painel_mock.py` gera solicitações e
+conversas FICTÍCIAS dos últimos 180 dias (determinísticas por data, textos em
+`web/mock/painel.json`) e devolve o `ResumoDashboard` e cada `Visualizacao` com os filtros do
+contrato. Os totais batem entre si (indicador "Solicitações" = soma de G1 = G2 = G3 = T2). A página
+só apresenta o que vem do cliente: não calcula indicador.
+
 O Assistente (S08–S12, #66) funciona no MOCK com um acervo FICTÍCIO (`web/mock/assistente.json`): pergunta
 com "posse" ou "licença" recebe uma resposta fictícia com fonte (a de licença traz uma norma revogada); qualquer
 outra pergunta recebe o "não encontrei" da S11, com a oferta de pedido formal. A resposta chega em pedaços, como o
@@ -102,6 +114,8 @@ Testes: `pytest tests/unit/web -q` (AppTest, sem navegador e sem rede).
 | `componentes/termos.py` | Termo e política vigentes de `GET /v1/termos/vigentes` (lidos uma vez por sessão): versões do aceite (S02, S07) e leitura (link `https` ou texto em expansor). |
 | `componentes/visual.py`, `situacao.py`, `formulario.py`, `graficos.py` | Componentes base do design system (#19). |
 | `componentes/solicitacoes.py` | Regras puras de S13–S17 (#67): filtros, paginação, datas em Cuiabá, rótulo da pendência, corpo do pedido e da complementação. |
+| `componentes/painel.py`, `graficos_painel.py` | Dashboard (#70): formatação dos valores da API, CSV seguro (`;`, vírgula decimal, sem injeção de fórmula), espec de cada gráfico por código e gráficos Altair (cor, traço e forma por série). |
+| `painel_mock.py` | Gerador FICTÍCIO das views gold para o `ClienteMock` (só o MOCK usa; a página nunca importa). |
 | `componentes/fila.py` | Regras puras de E02/E03 (#68): modo leitura, filtro de prazo, rótulos de alerta, resultado proposto, verificações e tabela de dados extraídos (tudo escapado). |
 | `componentes/pedido.py`, `documentos.py` | Peças de tela de S13–S17: nome do serviço, situação, campo dinâmico do serviço; envio e lista de documentos. |
 | `componentes/chat.py` | Regras puras do Assistente (#66): escape do texto do LLM, perguntas de exemplo (uma por serviço, até 6), ordem das conversas, linha da fonte, leitura dos eventos do streaming e dados da S13 vinda do chat. |
