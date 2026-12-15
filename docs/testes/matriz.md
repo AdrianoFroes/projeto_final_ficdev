@@ -434,3 +434,14 @@ Testes em `tests/unit/test_ia_guardrails.py` (sem LLM). Documentação: `docs/ia
 | Prompt 0.2.0 é a versão atual, com resposta direta/parcial e recusa sem o dado central | `tests/unit/test_ia_prompts_rag_resposta.py` | Passou | 2026-12-14 |
 | Resposta parcial citada passa na verificação; sem citação continua "não encontrei" | `test_resposta_parcial_citada_e_aceita`, `test_resposta_sem_citacao_valida_vira_nao_encontrei` | Passou | 2026-12-14 |
 | Recusa correta e fidelidade não pioram; recusa indevida cai | Rodada `--real` com o prompt 0.2.0 (`docs/evidencias/avaliacao/2026-12-14-real-v0.2.0.md`): recusa correta 1,00 (10/10), fidelidade 1,00 (8/8), recusa indevida 0,40 → 0,20 | Passou | 2026-12-14 |
+
+## Issue #177: anexos no chat, só nome e tipo (Fase F1)
+
+Testes em `tests/unit/test_ia_chat_anexos.py` (sem LLM real).
+
+| Critério de aceite | Teste / evidência | Resultado | Data |
+|---|---|---|---|
+| 1 anexo: cita o nome, não diz "li"/"analisei", `oferta_solicitacao = true` | `test_um_anexo_cita_o_nome_nao_diz_que_leu_e_oferta_solicitacao`, `test_varios_anexos_e_tipos`, `test_identidade_com_anexo_tambem_avisa` | Passou | 2026-12-14 |
+| Nome com CPF ou injeção não vaza nem é obedecido | `test_nome_com_cpf_nao_vaza`, `test_nome_com_injecao_nao_e_obedecido_nem_vai_ao_llm`, `test_nome_do_anexo_nao_volta_ao_llm_pela_memoria`, `test_nome_fica_curto_e_nunca_vazio` | Passou | 2026-12-14 |
+| Sem anexo, nada muda (testes do #155) | `test_sem_anexo_nada_muda`, `tests/unit/test_ia_agente_chat.py` inteiro | Passou | 2026-12-14 |
+| Só nome e tipo (sem conteúdo) | `test_anexo_so_com_nome_e_tipo` | Passou | 2026-12-14 |
