@@ -45,16 +45,17 @@ uvicorn seplag_ia.api.main:app --reload --env-file .env           # http://local
 API_URL=http://localhost:8000 streamlit run web/Inicio.py         # http://localhost:8501
 ```
 
-- **`.env` local:** `DATABASE_URL=postgresql+psycopg://seplag:seplag@localhost:5432/seplag` (credenciais só de desenvolvimento do `infra/docker-compose.yml`). Defina também o `JWT_SEGREDO`: sem ele, a chave HMAC muda a cada reinício da API e as contas gravadas no Postgres deixam de ser encontradas. Escreva valores sem espaços (ou entre aspas simples), porque o `source .env` executa o arquivo no shell.
+- **`.env` local:** `DATABASE_URL=postgresql+psycopg://seplag:seplag@127.0.0.1:5432/seplag` (credenciais só de desenvolvimento do `infra/docker-compose.yml`). Use `127.0.0.1`, não `localhost`: no Windows, `localhost` atrasa cada conexão em cerca de 2 s, e as telas passam do tempo de espera (#247). Defina também o `JWT_SEGREDO`: sem ele, a chave HMAC muda a cada reinício da API e as contas gravadas no Postgres deixam de ser encontradas. Escreva valores sem espaços (ou entre aspas simples), porque o `source .env` executa o arquivo no shell.
 - **Contas da demo:** o protótipo não envia e-mail, então a conta criada pela web fica `pendente` e não entra. Use as do `preparar_demo.py`, que só roda em `desenvolvimento` (o padrão), com banco local e o mesmo `JWT_SEGREDO` da API. A senha segue a regra do cadastro (12 caracteres ou mais, com maiúscula, minúscula, número e símbolo, sem partes do nome ou do e-mail) e vale para as três. Para não digitar, defina `SENHA_DEMO` no ambiente. Rodar de novo não duplica contas; com outra senha, troca a senha das três. O script também atualiza os números do dashboard: rode de novo para o painel mostrar o que foi criado depois.
 
   | Login | Papéis | Uso na demo |
   |---|---|---|
   | `cidadao.demo@exemplo.invalid` | solicitante | chat, solicitação e anexo |
-  | `equipe.demo@exemplo.invalid` | atendente, revisor e gestor | fila, edição da minuta e dashboard. Gerar relatório ainda responde 503 (#234) |
+  | `equipe.demo@exemplo.invalid` | atendente, revisor e gestor | fila, edição da minuta, dashboard e relatório gerencial |
   | `aprovacao.demo@exemplo.invalid` | revisor e gestor | aprovação: quem edita a minuta não pode aprová-la (RN10) |
 
 - **Acervo no chat:** neste protótipo, a API indexa os mesmos JSON de `data/acervo/gemini/` em memória ao montar o chat, gerando os embeddings na OpenAI. O `ingerir_acervo.py` alimenta as camadas do banco (bronze/silver, quarentena) usadas pela curadoria e pela governança.
+- **Primeira pergunta do chat:** depois de ligar a API, ela leva mais de um minuto, porque os embeddings do acervo são gerados nessa hora. A tela pode mostrar "O assistente está indisponível agora": espere cerca de 2 minutos e pergunte de novo (#244). Antes de apresentar, ligue a API sem `--reload` (ele reinicia a API quando um arquivo muda), faça uma pergunta de aquecimento e não reinicie mais.
 - **Só a interface, sem banco e sem chave:** `MOCK=1 MOCK_ENTRAR_COMO=cidadao streamlit run web/Inicio.py` (ou `analista`, `gestor`). As telas usam os dados fictícios de `web/mock/`; detalhes em [`web/README.md`](web/README.md).
 - **Avaliação do RAG:** `python scripts/avaliar.py` (sem custo; `--real` usa a OpenAI) com o gabarito reduzido de `tests/eval/`. Resultados em [`docs/evidencias/avaliacao/`](docs/evidencias/avaliacao/).
 - Sem `DATABASE_URL`, em `desenvolvimento` a API guarda contas e solicitações em memória, e elas se perdem quando ela reinicia.
@@ -86,7 +87,7 @@ Problema comum: **porta 5432 já ocupada** (PostgreSQL instalado no sistema, por
 docker compose --env-file .env -f infra/docker-compose.yml up -d db
 # 2) ou, sem .env, exporte/prefixe a variável no shell:
 POSTGRES_PORTA_HOST=5433 docker compose -f infra/docker-compose.yml up -d db
-export DATABASE_URL=postgresql+psycopg://seplag:seplag@localhost:5433/seplag
+export DATABASE_URL=postgresql+psycopg://seplag:seplag@127.0.0.1:5433/seplag
 python scripts/migrate.py
 ```
 
