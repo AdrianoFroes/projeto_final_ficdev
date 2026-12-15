@@ -644,3 +644,17 @@ Testes em `tests/unit/test_api_auditoria_llm.py` e `tests/integration/test_api_a
 | Falha fecha a execução com `erro` (custo `NULL` se o da chamada que falhou é desconhecido); execução morta vira `interrompida` | `test_chat_com_falha_fecha_a_execucao_com_erro`, `test_agno_quebrado_fecha_a_execucao`, `test_execucao_morta_vira_interrompida_na_proxima` | Passou | 2026-12-15 |
 | Indexação do acervo na primeira busca fica avulsa, fora do custo do pedido | `test_indexacao_do_acervo_fica_fora_do_custo_do_pedido` | Passou | 2026-12-15 |
 | Custo desconhecido nunca vira 0; execução encerrada não muda | `test_custo_desconhecido_nao_vira_zero`, `test_execucao_encerrada_nao_muda` | Passou | 2026-12-15 |
+
+## Issue #219: andamento dos protocolos no chat da API (Fase F4)
+
+Testes em `tests/unit/test_api_chat_andamento.py` (domínio em memória e T3 reais; LLM falso).
+
+| Critério de aceite | Teste / evidência | Resultado | Data |
+|---|---|---|---|
+| Lista só os pedidos de quem perguntou; usuário vem do token | `test_lista_so_os_pedidos_de_quem_perguntou`, `test_usuario_dito_no_texto_nao_troca_o_do_token` | Passou | 2026-12-15 |
+| Protocolo alheio = inexistente | `test_protocolo_alheio_e_inexistente_dao_a_mesma_resposta` | Passou | 2026-12-15 |
+| Nunca mostra estado interno, minuta nem descrição | `test_ia_ferramenta_andamento.py::test_nunca_revela_minuta_nem_dados_internos`, `test_estado_interno_aparece_so_como_em_analise`, `test_respondida_indica_a_pagina_e_nao_mostra_a_resposta` | Passou | 2026-12-15 |
+| Pendências e prazo da complementação | `test_complementacao_mostra_pendencias_e_prazo` | Passou | 2026-12-15 |
+| Perguntas gerais seguem para o acervo (inclui todas as perguntas de `data/` e do gabarito) | `test_pergunta_geral_continua_indo_ao_acervo`, `test_nenhuma_pergunta_do_acervo_e_desviada` | Passou | 2026-12-15 |
+| Com banco, a execução conta as consultas ao andamento em `passos`, sem chamada ao LLM | `test_andamento_conta_como_passo_na_auditoria` | Passou | 2026-12-15 |
+| Limite de 3 por mensagem; sistema fora não inventa situação | `test_consulta_no_maximo_tres_protocolos_por_mensagem`, `test_sistema_fora_nao_inventa_situacao` | Passou | 2026-12-15 |
