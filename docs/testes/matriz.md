@@ -609,3 +609,17 @@ Script `scripts/preparar_demo.py`. Testes em `tests/integration/test_preparar_de
 | Número inventado nas duas tentativas sai com alerta | `test_gerar_com_numero_inventado_duas_vezes_sai_com_alerta` | Passou | 2026-12-15 |
 | Edição humana: Metadados do código não contam como número inventado; título falso no meio do texto não esconde número | `test_validar_texto_humano_ignora_os_metadados`, `test_sem_metadados`, `test_titulo_metadados_no_meio_nao_esconde_numero_inventado` | Passou | 2026-12-15 |
 | Sem chave (ou `LLM_*` inválida), sem redator: 503 | `test_criar_redator_depende_da_chave` | Passou | 2026-12-15 |
+
+## Issue #218: chamadas ao LLM em `audit.chamada_llm` pela API (Fase F4)
+
+Testes em `tests/unit/test_api_auditoria_llm.py` e `tests/integration/test_api_auditoria_llm_banco.py` (LLM falso; Postgres real).
+
+| Critério de aceite | Teste / evidência | Resultado | Data |
+|---|---|---|---|
+| Chat: uma execução por resposta, com todas as chamadas ligadas, e o custo na gold | `test_chat_abre_e_fecha_a_execucao_com_todas_as_chamadas`, `test_chat_grava_execucao_chamadas_e_custo_na_gold` | Passou | 2026-12-15 |
+| OCR, transcrição e LLM do Workflow com o mesmo registrador | `test_ocr_transcricao_e_llm_usam_o_registrador_do_banco` | Passou | 2026-12-15 |
+| Workflow: chamadas ligadas à execução da solicitação | `test_workflow_liga_as_chamadas_a_execucao_da_solicitacao`, `test_workflow_padrao_recebe_o_registrador_do_banco` | Passou | 2026-12-15 |
+| Banco fora ou ausente: cai no log e a resposta sai | `test_auditoria_fora_do_ar_nao_derruba_a_resposta`, `test_sem_banco_o_chat_responde_sem_auditoria_em_tabela`, `test_ia_registro_postgres.py` | Passou | 2026-12-15 |
+| Falha fecha a execução com `erro` (custo `NULL` se o da chamada que falhou é desconhecido); execução morta vira `interrompida` | `test_chat_com_falha_fecha_a_execucao_com_erro`, `test_agno_quebrado_fecha_a_execucao`, `test_execucao_morta_vira_interrompida_na_proxima` | Passou | 2026-12-15 |
+| Indexação do acervo na primeira busca fica avulsa, fora do custo do pedido | `test_indexacao_do_acervo_fica_fora_do_custo_do_pedido` | Passou | 2026-12-15 |
+| Custo desconhecido nunca vira 0; execução encerrada não muda | `test_custo_desconhecido_nao_vira_zero`, `test_execucao_encerrada_nao_muda` | Passou | 2026-12-15 |

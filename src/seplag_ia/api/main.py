@@ -17,8 +17,6 @@ Limitações conhecidas e aceitas:
 
 from __future__ import annotations
 
-from functools import partial
-
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -108,13 +106,13 @@ def criar_app(
         app.state.solicitacoes,
         app.state.revisao,
         disparo_processamento,
-        fabrica=partial(processamento.montar_workflow_padrao, acervo=acervo),
+        acervo=acervo,
     )
     app.state.relatorios = relatorios.preparar_relatorios(config, app.state.solicitacoes, servico_relatorios)
     app.state.dashboard = dashboard.preparar_dashboard(app.state.solicitacoes, fonte_dashboard)
     app.state.conversas = conversas.preparar_conversas(config, servico_conversas, app.state.solicitacoes)
     app.state.assistente = conversas.preparar_assistente(
-        servico_chat, fabrica=partial(conversas.montar_servico_chat_padrao, acervo)
+        servico_chat, banco=conversas.banco_das_conversas(app.state.conversas), acervo=acervo
     )
 
     registrar_tratadores(app)
