@@ -329,6 +329,17 @@ Documentos: [`docs/lgpd/`](../lgpd/inventario.md). Testes em `tests/integration/
 | Resposta só é removida de conta anonimizada, sem pedido em andamento, e só pela função do banco | `test_resposta_de_conta_ativa_nao_pode_ser_removida`, `test_remover_respostas_recusa_solicitacao_em_andamento`, `test_so_a_aplicacao_pode_remover_respostas` | Passou | 2026-12-13 |
 | Gold sem dado pessoal direto | `test_gold.py::test_gold_nao_tem_valor_pessoal`, `test_gold_so_tem_as_colunas_previstas` | Passou | 2026-12-13 |
 
+## Issue #50: desempenho do banco (Fase F3)
+
+Guia e medições: [`docs/dados/desempenho.md`](../dados/desempenho.md). Testes em `tests/integration/test_desempenho.py`.
+
+| Critério de aceite | Teste / evidência | Resultado | Data |
+|---|---|---|---|
+| EXPLAIN das consultas críticas: fila e KPIs | `scripts/medir_desempenho.py`, `test_toda_consulta_critica_roda_com_o_papel_da_api`, `test_volume_e_coerente_*` | Passou | 2026-12-13 |
+| EXPLAIN das consultas críticas: RAG | Depende das tabelas `rag.*` (#52) | Pendente | |
+| Índices ajustados | `test_tela_usa_o_indice_e_traz_linhas` (9 consultas), `test_indice_de_execucoes_comeca_pelo_identificador`, `test_jit_desligado_so_onde_a_compilacao_pesa` | Passou | 2026-12-13 |
+| Refresh concorrente: não há view materializada; a leitura segue durante a carga | `test_painel_continua_respondendo_durante_a_carga` | Passou | 2026-12-13 |
+
 ## Issue #44: regras de negócio e campos por serviço (Fase F1)
 
 Os testes estão em `tests/unit/test_regras_negocio.py`.
