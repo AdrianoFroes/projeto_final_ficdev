@@ -50,6 +50,7 @@ from seplag_ia.ia.delimitador import delimitar_nao_confiavel
 from seplag_ia.ia.extracao.modelos import TextoExtraido
 from seplag_ia.ia.llm.registro import RegistroExecucao, consolidar_execucao
 from seplag_ia.ia.llm.tipos import ClienteLLM, ErroLLM, Mensagem, TrechoAcervo
+from seplag_ia.ia.rag.busca import expandir_consulta
 from seplag_ia.ia.solicitacao.campos import FonteTexto, extrair_campos, fontes_de
 from seplag_ia.ia.solicitacao.classificacao import Classificacao, classificar
 from seplag_ia.ia.solicitacao.regras import (
@@ -61,6 +62,11 @@ from seplag_ia.ia.solicitacao.regras import (
 
 LOGGER = logging.getLogger("seplag_ia.ia.solicitacao")
 _CITACAO = re.compile(r"\[(\d+)\]")
+CAMPOS_DA_CONSULTA = {"tipo_licenca": "licença", "concurso": "concurso"}
+"""Campos extraídos que dizem o assunto do pedido, com o rótulo que vai à consulta (os sinônimos do
+acervo só valem ao lado de "licença"). Matrícula, datas e números só atrapalham a busca."""
+MAX_TRECHO_ANEXO = 300
+MAX_TRECHOS_ANEXOS = 600
 CAMPOS_PUBLICOS_PADRAO = ("protocolo", "categoria", "minuta_resposta", "fontes", "pendencias")
 _SEM_FUNDAMENTO = Pendencia(
     codigo=CodigoPendencia.FUNDAMENTACAO_INSUFICIENTE,
@@ -109,6 +115,32 @@ def _fontes_de_texto(entrada: EntradaDicionario) -> list[FonteTexto]:
     """Complementações (da mais nova para a mais antiga), descrição e partes dos anexos."""
     recentes = [FonteTexto(c) for c in reversed(_complementacoes(entrada))]
     return recentes + fontes_de(entrada.descricao, entrada.extraidos)
+
+
+def _cortar(texto: str, limite: int) -> str:
+    """Até ``limite`` caracteres, sem partir a última palavra."""
+    return texto if len(texto) <= limite else texto[: limite + 1].rsplit(" ", 1)[0][:limite]
+
+
+def consulta_de_fontes(entrada: EntradaDicionario) -> str:
+    """Consulta de T1: descrição + campos que dizem o assunto + começo do texto dos anexos (#268).
+
+    Entrada: a mesma de :func:`gerar_dicionario`, ainda sem ``fontes``. Saída: texto mascarado e já
+    expandido (:func:`expandir_consulta`). Cada anexo entra com até ``MAX_TRECHO_ANEXO`` caracteres e
+    todos juntos com até ``MAX_TRECHOS_ANEXOS``, para um PDF longo não diluir a busca. A máscara vem
+    antes do corte: um CPF partido ao meio não seria reconhecido.
+    """
+    campos = extrair_campos(_fontes_de_texto(entrada), entrada.campos_formulario)
+    partes = [mascarar(entrada.descricao.strip())]
+    for nome, rotulo in CAMPOS_DA_CONSULTA.items():
+        if nome in campos:
+            partes.append(f"{rotulo}: {_cortar(str(campos[nome].valor), MAX_TRECHO_ANEXO)}")
+    trechos = (
+        _cortar(mascarar(" ".join(" ".join(p.texto for p in anexo.partes).split())), MAX_TRECHO_ANEXO)
+        for anexo in entrada.extraidos
+    )
+    partes.append(_cortar(" ".join(t for t in trechos if t), MAX_TRECHOS_ANEXOS))
+    return expandir_consulta("\n".join(p for p in partes if p))
 
 
 def _verificacoes_e_pendencias(

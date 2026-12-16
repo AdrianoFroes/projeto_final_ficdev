@@ -3,6 +3,9 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) · Versionamento: SemVer.
 
 ## [Não lançado]
+### Corrigido
+- Fontes da minuta individual (#268; RF05, RF10): a busca no acervo passa a usar, além da descrição, o tipo de licença (ou o concurso) extraído e um trecho curto e mascarado do texto dos anexos. Um pedido com "segue anexo" e o assunto só no áudio ou no PDF deixa de trazer fontes de outro tema.
+
 ### Alterado
 - Solicitação parada depois de reiniciar a API (#244; RF11, RF12): ao ligar, a API retoma em segundo plano as solicitações que estavam em `em_processamento`, do último checkpoint. Antes, elas ficavam paradas para sempre, porque o processamento em segundo plano morre com a API.
 - Relatório gerencial com segregação de funções (#202; RF09, RN10): quem editou a versão atual não a aprova (403 `segregacao-de-funcoes`), mas pode reprovar ou pedir correção. Todo `Relatorio` traz `pode_aprovar` e `motivo_nao_pode_aprovar` para quem pediu. O diff entre versões não junta mais a última linha à seguinte quando o texto não termina em quebra de linha. Contrato 1.7.0: `Relatorio.pode_aprovar` e os valores de `VersaoResumo.situacao` documentados.

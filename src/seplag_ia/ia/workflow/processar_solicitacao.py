@@ -45,7 +45,7 @@ import logging
 import time
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -58,7 +58,7 @@ from seplag_ia.ia.extracao import CodigoErroExtracao, ErroExtracao, Extrator, Pa
 from seplag_ia.ia.extracao.modelos import TipoArquivo
 from seplag_ia.ia.llm.registro import RegistroExecucao, na_execucao
 from seplag_ia.ia.llm.tipos import ClienteLLM, ErroLLM
-from seplag_ia.ia.solicitacao import EntradaDicionario, gerar_dicionario
+from seplag_ia.ia.solicitacao import EntradaDicionario, consulta_de_fontes, gerar_dicionario
 from seplag_ia.ia.workflow.checkpoint import SEM_ITEM, EtapaGravada, PortaCheckpoint, chave_entrada
 from seplag_ia.ia.workflow.portas import (
     AnexoParaProcessar,
@@ -525,30 +525,29 @@ class _Contexto:
         )
 
         def calcular() -> Mapping[str, Any]:
+            entrada = EntradaDicionario(
+                protocolo=dados.protocolo,
+                servico=dados.servico,
+                descricao=dados.descricao,
+                execucao_id=str(self.execucao_id),
+                campos_formulario=dados.campos,
+                extraidos=[TextoExtraido.model_validate(v) for v in self.extraidos.values()],
+                anexos_com_erro=self.anexos_com_erro,
+                campos_obrigatorios=dados.campos_obrigatorios,
+                complementacoes=tuple(dados.complementacoes),
+            )
+            consulta = consulta_de_fontes(entrada)  # a descrição pode ser só "segue anexo" (#268)
+
             def buscar() -> Any:
                 try:
-                    return list(self.wf._buscar_fontes(dados.servico, dados.descricao))
+                    return list(self.wf._buscar_fontes(dados.servico, consulta))
                 except ErroLLM as erro:
                     raise _FalhaTransitoria(erro.tipo) from None
 
             fontes, _ = self._com_tentativas(buscar)
             self._verificar_limites()
             self.chamadas += 1
-            resultado = gerar_dicionario(
-                EntradaDicionario(
-                    protocolo=dados.protocolo,
-                    servico=dados.servico,
-                    descricao=dados.descricao,
-                    execucao_id=str(self.execucao_id),
-                    campos_formulario=dados.campos,
-                    extraidos=[TextoExtraido.model_validate(v) for v in self.extraidos.values()],
-                    anexos_com_erro=self.anexos_com_erro,
-                    fontes=fontes,
-                    campos_obrigatorios=dados.campos_obrigatorios,
-                    complementacoes=tuple(dados.complementacoes),
-                ),
-                self.wf._cliente,
-            )
+            resultado = gerar_dicionario(replace(entrada, fontes=fontes), self.wf._cliente)
             self.registros.extend(resultado.registros)
             self.wf._porta.salvar_dicionario(dados.solicitacao_id, resultado.dicionario)
             return resultado.dicionario.model_dump(mode="json")

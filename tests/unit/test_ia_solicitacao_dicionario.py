@@ -27,6 +27,7 @@ from seplag_ia.ia.solicitacao import (
     EntradaDicionario,
     classificar,
     classificar_por_palavras,
+    consulta_de_fontes,
     extrair_campos,
     fontes_de,
     gerar_dicionario,
@@ -333,3 +334,43 @@ def test_licenca_para_capacitacao_do_roteiro_vira_qualificacao_profissional() ->
     campos = extrair_campos(fontes_de(frase))
     assert campos["tipo_licenca"].valor == "qualificação profissional"
     assert campos["matricula"].valor == "123456"
+
+
+# ------------------------------------------------------------------ consulta do acervo (#268)
+
+
+def _entrada_consulta(descricao: str, *anexos: TextoExtraido, **campos: object) -> EntradaDicionario:
+    return EntradaDicionario(
+        protocolo=PROTOCOLO,
+        servico=CodigoServico.SEP07,
+        descricao=descricao,
+        execucao_id="exec-1",
+        campos_formulario=campos,
+        extraidos=anexos,
+    )
+
+
+def test_consulta_junta_descricao_tipo_de_licenca_e_anexo_mascarado() -> None:
+    texto = f"CPF {CPF}, matrícula 123456. Quero licença para qualificação profissional."
+    consulta = consulta_de_fontes(
+        _entrada_consulta("Segue anexo.", anexo(TipoArquivo.TEXTO, ParteExtraida(texto=texto)))
+    )
+    assert consulta.startswith("Segue anexo.\nlicença: qualificação profissional\n")
+    assert "Quero licença para qualificação profissional." in consulta
+    assert CPF not in consulta and "123456" not in consulta
+
+
+def test_consulta_limita_os_anexos_e_nao_parte_o_cpf() -> None:
+    for recuo in range(280, 301):  # o CPF cai em cima do corte
+        longo = anexo(TipoArquivo.TEXTO, ParteExtraida(texto="x" * recuo + f" {CPF} " + "palavra " * 500))
+        consulta = consulta_de_fontes(_entrada_consulta("", longo))
+        assert len(consulta) <= 300 and "123" not in consulta
+    varios = [anexo(TipoArquivo.TEXTO, ParteExtraida(texto="palavra " * 500)) for _ in range(5)]
+    assert len(consulta_de_fontes(_entrada_consulta("", *varios))) <= 600
+
+
+def test_consulta_expande_o_sinonimo_e_sem_anexo_fica_a_descricao() -> None:
+    assert "qualificação profissional" in consulta_de_fontes(
+        _entrada_consulta("Segue anexo.", tipo_licenca="capacitação")
+    )
+    assert consulta_de_fontes(_entrada_consulta("Como envio o pedido?")) == "Como envio o pedido?"

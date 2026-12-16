@@ -5,7 +5,12 @@ minuta individual. Quem aprova é sempre o revisor humano (ADR-003). Veja ``docs
 
 from seplag_ia.ia.solicitacao.campos import FonteTexto, extrair_campos, fontes_de
 from seplag_ia.ia.solicitacao.classificacao import Classificacao, classificar, classificar_por_palavras
-from seplag_ia.ia.solicitacao.dicionario import EntradaDicionario, ResultadoDicionario, gerar_dicionario
+from seplag_ia.ia.solicitacao.dicionario import (
+    EntradaDicionario,
+    ResultadoDicionario,
+    consulta_de_fontes,
+    gerar_dicionario,
+)
 
 __all__ = [
     "Classificacao",
@@ -14,6 +19,7 @@ __all__ = [
     "ResultadoDicionario",
     "classificar",
     "classificar_por_palavras",
+    "consulta_de_fontes",
     "extrair_campos",
     "fontes_de",
     "gerar_dicionario",

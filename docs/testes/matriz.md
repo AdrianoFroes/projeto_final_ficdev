@@ -694,3 +694,12 @@ Migração `V202612150300__dados_origem_resposta.sql`.
 | O chat marca andamento e apresentação; resposta do acervo, lacuna e bloqueio ficam sem a marca | `test_marca_de_resposta_do_sistema_chega_a_mensagem_gravada` | Passou | 2026-12-15 |
 | A marca chega à linha de `app.mensagem` | `test_marca_de_resposta_do_sistema_e_gravada` | Passou | 2026-12-15 |
 | Comentários de `audit` iguais ao comportamento da #218 | `docs/dados/dicionario.md`, `test_governanca` | Passou | 2026-12-15 |
+
+## Issue #268: fontes da minuta pelo texto dos anexos (Fase F4)
+
+| Critério de aceite | Teste / evidência | Resultado | Data |
+|---|---|---|---|
+| Descrição genérica com áudio ou texto sobre qualificação profissional traz a fonte de qualificação profissional | `test_descricao_generica_busca_fontes_pelo_assunto_do_anexo` | Passou | 2026-12-16 |
+| A consulta junta descrição, tipo de licença e trecho do anexo, sem CPF nem matrícula | `test_consulta_junta_descricao_tipo_de_licenca_e_anexo_mascarado` | Passou | 2026-12-16 |
+| Trecho limitado em tamanho, com a máscara antes do corte | `test_consulta_limita_os_anexos_e_nao_parte_o_cpf` | Passou | 2026-12-16 |
+| Sinônimo do acervo aplicado à consulta; sem anexo, vale só a descrição | `test_consulta_expande_o_sinonimo_e_sem_anexo_fica_a_descricao` | Passou | 2026-12-16 |

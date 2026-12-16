@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from test_ia_rag_busca import FalsoBow  # mesmo diretório (rootdir no sys.path)
 
 from seplag_ia.core.seguranca.cifragem import CifradorDeTeste
 from seplag_ia.dominio.contratos import (
@@ -25,6 +26,7 @@ from seplag_ia.dominio.contratos import (
 )
 from seplag_ia.ia.extracao import CodigoErroExtracao, ErroExtracao, Extrator
 from seplag_ia.ia.llm.tipos import ErroLLM
+from seplag_ia.ia.rag import AcervoCompartilhado
 from seplag_ia.ia.workflow import (
     AnexoParaProcessar,
     CheckpointMemoria,
@@ -32,6 +34,7 @@ from seplag_ia.ia.workflow import (
     ExecucaoAgente,
     ProcessarSolicitacao,
     codigo_erro_execucao,
+    fontes_do_acervo,
 )
 
 S = SituacaoSolicitacao
@@ -171,6 +174,44 @@ def test_audio_e_transcrito() -> None:
     porta = montar(anexos=(AUDIO,))
     r = wf(porta).executar(porta.dados.solicitacao_id)
     assert r.status == "concluida" and porta.extracoes == {AUDIO: "concluida"}
+
+
+class TranscritorQualificacao:
+    def transcrever(self, audio: bytes, nome_arquivo: str) -> tuple[str, float | None, str]:
+        texto = (
+            "Sou servidor, matrícula 123456, e quero pedir licença para qualificação profissional "
+            "a partir de março de 2027"
+        )
+        return texto, 9.0, "gpt-4o-mini-transcribe"
+
+
+@pytest.mark.parametrize("anexo_id", [AUDIO, TEXTO])
+def test_descricao_generica_busca_fontes_pelo_assunto_do_anexo(anexo_id: UUID) -> None:
+    """#268: "segue anexo" trazia fontes de saúde e licença-prêmio em vez de qualificação profissional.
+
+    Usa o acervo do repositório (o da demo), com embeddings falsos e sem rede.
+    """
+    bow, acervo = FalsoBow(), AcervoCompartilhado()
+    buscar = fontes_do_acervo(lambda: acervo.buscador(bow))
+    descricao = "Pedido gravado em áudio, segue anexo para análise."
+    assunto = "qualificação profissional"
+    so_descricao = buscar(CodigoServico.SEP07, descricao)
+    assert so_descricao and not any(assunto in f.trecho.lower() for f in so_descricao)  # o defeito
+
+    porta = montar(anexos=(anexo_id,))
+    porta.dados = replace(porta.dados, descricao=descricao)
+    porta.conteudos[anexo_id] = (
+        b"RIFF-audio"
+        if anexo_id == AUDIO
+        else "Matrícula 123456. Requeiro licença para qualificação profissional.".encode()
+    )
+    extrator = Extrator(visao=VisaoContada(), transcritor=TranscritorQualificacao())
+    r = wf(porta, extrator=extrator, buscar_fontes=buscar).executar(porta.dados.solicitacao_id)
+    assert r.status == "concluida"
+    dicionario = porta.dicionarios[0]
+    assert dicionario.dados_extraidos["tipo_licenca"].valor == assunto
+    assert assunto in dicionario.fontes[0].trecho.lower()
+    assert "123456" not in str(bow.chamadas[-1].textos)
 
 
 def test_anexo_ilegivel_ou_de_outra_solicitacao_nao_derruba() -> None:
