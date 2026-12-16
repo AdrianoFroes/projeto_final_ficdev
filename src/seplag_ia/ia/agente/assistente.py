@@ -59,7 +59,7 @@ from seplag_ia.ia.extracao.modelos import TipoArquivo
 from seplag_ia.ia.guardrails import avaliar_entrada
 from seplag_ia.ia.llm.registro import RegistroExecucao, execucao_atual
 from seplag_ia.ia.llm.tipos import ClienteLLM, ErroLLM
-from seplag_ia.ia.rag.busca import BuscadorMemoria
+from seplag_ia.ia.rag.busca import Buscador
 from seplag_ia.ia.rag.resposta import CitacaoRag, RespostaRag, responder_com_acervo
 
 APRESENTACAO = (
@@ -195,7 +195,7 @@ class MotorAgente(Protocol):
 class MotorRag:
     """Motor determinístico: T1 (busca) + redação com citação verificada (#53)."""
 
-    def __init__(self, buscador: BuscadorMemoria, cliente: ClienteLLM, *, k: int = 6) -> None:
+    def __init__(self, buscador: Buscador, cliente: ClienteLLM, *, k: int = 6) -> None:
         self._buscador = buscador
         self._cliente = cliente
         self._k = k
