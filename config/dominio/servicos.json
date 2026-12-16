@@ -1,0 +1,308 @@
+{
+  "schema_version": "1.0",
+  "servicos": [
+    {
+      "codigo": "SEP01",
+      "nome": "Concursos públicos",
+      "tag": "Concursos",
+      "descricao": "Tire dúvidas sobre concursos públicos do Estado e peça informações que não encontrar aqui.",
+      "tipo_atendimento": "Orientação (RAG) + solicitação de informação",
+      "aceita_solicitacao_formal": true,
+      "ativo": true,
+      "perguntas_exemplo": [
+        "Onde eu acompanho as convocações e retificações dos concursos do governo de MT?",
+        "Sou PcD, meu nome sai numa lista separada no resultado final do concurso de MT?"
+      ],
+      "campos_obrigatorios": [
+        {
+          "nome": "concurso",
+          "rotulo": "Concurso ou edital",
+          "tipo": "texto",
+          "parametro_interno_simulacao": true
+        }
+      ],
+      "anexos_obrigatorios": [],
+      "canais_oficiais": [],
+      "prazo_complementacao_dias": 10,
+      "sla_revisao_dias_uteis": 5,
+      "prazo_interno_simulacao": true,
+      "fonte_prazo": null
+    },
+    {
+      "codigo": "SEP02",
+      "nome": "Posse em cargo público",
+      "tag": "Posse",
+      "descricao": "Tire dúvidas sobre as etapas e os documentos da posse em cargo público.",
+      "tipo_atendimento": "Orientação + checklist de documentos",
+      "aceita_solicitacao_formal": false,
+      "ativo": true,
+      "perguntas_exemplo": [
+        "Passei no concurso do Estado, preciso gastar dinheiro autenticando meus documentos em cartório pra posse?",
+        "Se eu comparecer no dia da posse faltando um certificado, posso entregar depois?"
+      ],
+      "campos_obrigatorios": [],
+      "anexos_obrigatorios": [],
+      "canais_oficiais": [],
+      "prazo_complementacao_dias": 10,
+      "sla_revisao_dias_uteis": 5,
+      "prazo_interno_simulacao": true,
+      "fonte_prazo": null
+    },
+    {
+      "codigo": "SEP03",
+      "nome": "Remuneração",
+      "tag": "Remuneração",
+      "descricao": "Tire dúvidas sobre remuneração e tabelas remuneratórias.",
+      "tipo_atendimento": "Orientação + consulta a tabelas remuneratórias do acervo",
+      "aceita_solicitacao_formal": false,
+      "ativo": true,
+      "perguntas_exemplo": [
+        "oi, qual a senha pra entrar no holerite pela primeira vez?",
+        "minha matrícula tem 10 números e o portal não aceita, entrei em 2005"
+      ],
+      "campos_obrigatorios": [],
+      "anexos_obrigatorios": [],
+      "canais_oficiais": [],
+      "prazo_complementacao_dias": 10,
+      "sla_revisao_dias_uteis": 5,
+      "prazo_interno_simulacao": true,
+      "fonte_prazo": null
+    },
+    {
+      "codigo": "SEP04",
+      "nome": "Holerite",
+      "tag": "Holerite",
+      "descricao": "Tire dúvidas sobre onde consultar o holerite. O assistente não emite holerite.",
+      "tipo_atendimento": "Orientação de canal (não emite holerite)",
+      "aceita_solicitacao_formal": false,
+      "ativo": true,
+      "perguntas_exemplo": [
+        "Onde eu tiro meu holerite de servidor do estado pela internet?",
+        "Como faço pra pegar o contracheque no aplicativo MT Cidadão?"
+      ],
+      "campos_obrigatorios": [],
+      "anexos_obrigatorios": [],
+      "canais_oficiais": [],
+      "prazo_complementacao_dias": 10,
+      "sla_revisao_dias_uteis": 5,
+      "prazo_interno_simulacao": true,
+      "fonte_prazo": null
+    },
+    {
+      "codigo": "SEP05",
+      "nome": "Rendimentos",
+      "tag": "Rendimentos",
+      "descricao": "Tire dúvidas sobre onde obter o comprovante de rendimentos. O assistente não emite o comprovante.",
+      "tipo_atendimento": "Orientação de canal",
+      "aceita_solicitacao_formal": false,
+      "ativo": true,
+      "perguntas_exemplo": [
+        "Onde eu baixo o meu informe de rendimentos pra declarar o Imposto de Renda do Estado?",
+        "Entrei no Estado antes de 2008 e minha matrícula antiga não entra no Portal do Servidor, o que eu faço?"
+      ],
+      "campos_obrigatorios": [],
+      "anexos_obrigatorios": [],
+      "canais_oficiais": [],
+      "prazo_complementacao_dias": 10,
+      "sla_revisao_dias_uteis": 5,
+      "prazo_interno_simulacao": true,
+      "fonte_prazo": null
+    },
+    {
+      "codigo": "SEP06",
+      "nome": "Progressão funcional",
+      "tag": "Progressão",
+      "descricao": "Tire dúvidas sobre progressão na carreira e registre um pedido de análise. O assistente não concede progressão.",
+      "tipo_atendimento": "Orientação + solicitação formal de análise",
+      "aceita_solicitacao_formal": true,
+      "ativo": true,
+      "perguntas_exemplo": [
+        "Qual decreto vale hoje pra avaliação anual de desempenho dos servidores do Estado?",
+        "Onde eu falo na SEPLAG sobre tempo de serviço anterior e carreira? Qual o telefone e e-mail?"
+      ],
+      "campos_obrigatorios": [
+        {
+          "nome": "matricula",
+          "rotulo": "Matrícula",
+          "tipo": "texto",
+          "parametro_interno_simulacao": true
+        }
+      ],
+      "anexos_obrigatorios": [],
+      "documentos": [
+        {
+          "nome": "Publicação da última progressão vertical no Diário Oficial",
+          "quando": "Aproveitamento de tempo de serviço anterior, se a lei da carreira exigir interstício",
+          "fonte": {
+            "documento_id": "SEP06-DOC-003",
+            "trecho": "6- Publicação do DOE da última progressão vertical, quando a lei de carreira exigir o cumprimento do interstício.",
+            "url": "https://portal.mt.gov.br/catalog/solicitar-aproveitamento-de-tempo-de-servico-anterior-no-estado-de-mato-grosso"
+          }
+        }
+      ],
+      "canais_oficiais": [],
+      "prazo_complementacao_dias": 10,
+      "sla_revisao_dias_uteis": 5,
+      "prazo_interno_simulacao": true,
+      "fonte_prazo": null
+    },
+    {
+      "codigo": "SEP07",
+      "nome": "Licenças",
+      "tag": "Licenças",
+      "descricao": "Tire dúvidas sobre licenças e registre uma solicitação com anexos. O assistente não concede licença.",
+      "tipo_atendimento": "Orientação + solicitação formal (com anexos)",
+      "aceita_solicitacao_formal": true,
+      "ativo": true,
+      "perguntas_exemplo": [
+        "Peguei um atestado de 10 dias com CID, preciso ir presencialmente na perícia da SEPLAG?",
+        "Onde eu vejo se minha licença médica foi aprovada e em quanto tempo sai?"
+      ],
+      "campos_obrigatorios": [
+        {
+          "nome": "matricula",
+          "rotulo": "Matrícula",
+          "tipo": "texto",
+          "parametro_interno_simulacao": true
+        },
+        {
+          "nome": "tipo_licenca",
+          "rotulo": "Tipo de licença",
+          "tipo": "texto",
+          "parametro_interno_simulacao": true
+        }
+      ],
+      "anexos_obrigatorios": [],
+      "documentos": [
+        {
+          "nome": "Atestado ou laudo médico com o código CID",
+          "quando": "Licença para tratamento da própria saúde",
+          "fonte": {
+            "documento_id": "SEP07-DOC-009",
+            "trecho": "Licença concedida ao servidor, com período igual ou superior a 4 (quatro) dias, para tratamento de sua saúde, sem prejuízo da remuneração, mediante atestado ou laudo médico com o Código CID.",
+            "url": "https://portal.mt.gov.br/catalog/solicitar-licenca-para-tratamento-da-propria-saude"
+          }
+        },
+        {
+          "nome": "Encaminhamento",
+          "quando": "Licença para tratamento da própria saúde, com atestado de até 15 dias",
+          "fonte": {
+            "documento_id": "SEP07-DOC-009",
+            "trecho": "Atestados iguais ou inferiores a 15 dias - Acessar a Plataforma Digital da Perícia Médica, preencher o formulário e inserir o atestado médico, exames médicos (se houver) e encaminhamento.",
+            "url": "https://portal.mt.gov.br/catalog/solicitar-licenca-para-tratamento-da-propria-saude"
+          }
+        },
+        {
+          "nome": "Comprovante de parentesco",
+          "quando": "Licença por motivo de doença em pessoa da família",
+          "fonte": {
+            "documento_id": "SEP07-DOC-013",
+            "trecho": "b) Trazer também comprovante de parentesco (identidade, certidão de nascimento/casamento, certidão de união estável etc).",
+            "url": "http://www.gestao.mt.gov.br/temp/produtos-Pericia.pdf"
+          }
+        },
+        {
+          "nome": "Comunicação de Acidente em Serviço (CASS)",
+          "quando": "Conversão da licença médica em licença por acidente em serviço",
+          "fonte": {
+            "documento_id": "SEP07-DOC-013",
+            "trecho": "b) protocolar requerimento para conversão da licença médica no prazo de 8 dias contados do evento contendo a CASS assinada, preenchida e sem rasuras;",
+            "url": "http://www.gestao.mt.gov.br/temp/produtos-Pericia.pdf"
+          }
+        }
+      ],
+      "canais_oficiais": [],
+      "prazo_complementacao_dias": 10,
+      "sla_revisao_dias_uteis": 5,
+      "prazo_interno_simulacao": true,
+      "fonte_prazo": null
+    },
+    {
+      "codigo": "SEP08",
+      "nome": "Consignação",
+      "tag": "Consignação",
+      "descricao": "Tire dúvidas sobre consignação. O assistente não calcula nem emite margem consignável.",
+      "tipo_atendimento": "Orientação de canal",
+      "aceita_solicitacao_formal": false,
+      "ativo": true,
+      "perguntas_exemplo": [
+        "Onde eu vejo quanto ainda tenho de margem consignável esse mês?",
+        "Como eu confiro se o desconto do meu consignado caiu certo no contracheque?"
+      ],
+      "campos_obrigatorios": [],
+      "anexos_obrigatorios": [],
+      "canais_oficiais": [],
+      "prazo_complementacao_dias": 10,
+      "sla_revisao_dias_uteis": 5,
+      "prazo_interno_simulacao": true,
+      "fonte_prazo": null
+    },
+    {
+      "codigo": "SEP09",
+      "nome": "Atualização cadastral",
+      "tag": "Cadastro",
+      "descricao": "Registre um pedido sobre atualização cadastral, com anexos. O assistente não altera o cadastro funcional.",
+      "tipo_atendimento": "Solicitação formal (com anexos)",
+      "aceita_solicitacao_formal": true,
+      "ativo": true,
+      "perguntas_exemplo": [
+        "Entrei no Estado em 2005 e o Portal do Servidor diz que minha matrícula tá errada, o que eu faço?",
+        "Qual login eu uso pra entrar no Censo Previdenciário do MTPrev?"
+      ],
+      "campos_obrigatorios": [
+        {
+          "nome": "matricula",
+          "rotulo": "Matrícula",
+          "tipo": "texto",
+          "parametro_interno_simulacao": true
+        }
+      ],
+      "anexos_obrigatorios": [],
+      "canais_oficiais": [],
+      "prazo_complementacao_dias": 10,
+      "sla_revisao_dias_uteis": 5,
+      "prazo_interno_simulacao": true,
+      "fonte_prazo": null
+    },
+    {
+      "codigo": "SEP10",
+      "nome": "Andamento de requerimentos",
+      "tag": "Andamento",
+      "descricao": "Acompanhe as solicitações que você abriu neste assistente.",
+      "tipo_atendimento": "Ferramenta que consulta os protocolos do próprio usuário",
+      "aceita_solicitacao_formal": false,
+      "ativo": true,
+      "perguntas_exemplo": [
+        "Consigo consultar meu processo no protocolo da SEPLAG só usando meu nome ou CPF?",
+        "Como faço pra pesquisar um ato antigo no Diário Oficial de Mato Grosso?"
+      ],
+      "campos_obrigatorios": [],
+      "anexos_obrigatorios": [],
+      "canais_oficiais": [],
+      "prazo_complementacao_dias": 10,
+      "sla_revisao_dias_uteis": 5,
+      "prazo_interno_simulacao": true,
+      "fonte_prazo": null
+    },
+    {
+      "codigo": "GERAL",
+      "nome": "Sobre a SEPLAG, canais, LGPD",
+      "tag": "Geral",
+      "descricao": "Tire dúvidas gerais sobre a SEPLAG, os canais de atendimento e a proteção dos seus dados.",
+      "tipo_atendimento": "Orientação",
+      "aceita_solicitacao_formal": false,
+      "ativo": true,
+      "perguntas_exemplo": [
+        "Onde fica a sede da SEPLAG em Cuiabá e que horas funciona?",
+        "Entrei no Estado antes de 2008 e minha matrícula não entra no Portal do Servidor, o que eu faço?"
+      ],
+      "campos_obrigatorios": [],
+      "anexos_obrigatorios": [],
+      "canais_oficiais": [],
+      "prazo_complementacao_dias": 10,
+      "sla_revisao_dias_uteis": 5,
+      "prazo_interno_simulacao": true,
+      "fonte_prazo": null
+    }
+  ]
+}

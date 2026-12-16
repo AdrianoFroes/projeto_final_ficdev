@@ -55,17 +55,20 @@ A lista final de serviços com solicitação formal depende do que o acervo sust
 | Moderação | `omni-moderation-latest` + guardrails Agno | IA Gen 10 | — |
 | Banco | **PostgreSQL 16** + `pgvector` + `pgcrypto` + `unaccent` + `pg_trgm` | Dados 03 e 04; IA Gen 11 | ChromaDB/FAISS (um banco só resolve OLTP, vetores e analítico) |
 | Acesso ao banco | SQLAlchemy 2 + psycopg 3 | Python 11; Dados 16 | — |
+| Prompts versionados | Arquivos `.md` com cabeçalho YAML lido por `pyyaml` (`yaml.safe_load`; ADR-010) | IA Gen (engenharia de prompt) | Parser próprio restrito (substituído pelo ADR-010) |
 | ETL/ELT | Python (pandas) + SQL no próprio Postgres, arquitetura medalhão | Dados 16–18 | Apache Hop (ver ADR-004: mesma lógica em código versionado e testável, roda no serverless) |
 | BI | Dashboard em Streamlit (gráficos nativos/Altair) lendo views `gold` | Dados 09–11 e 15 | Superset (opcional em perfil Docker `bi` para o SQL Lab; não há hospedagem grátis) |
 | Governança | Dicionário de dados gerado de `COMMENT ON`, glossário, linhagem e regras de qualidade em SQL | Dados 22–25 | OpenMetadata (pesado; documentado como evolução) |
 | E-mail | `smtplib` (stdlib) com Gmail SMTP e senha de app | Agentes 14–15 (Gmail/SMTP) | n8n (sem hospedagem grátis) |
-| Agendamento | Vercel Cron → endpoint protegido `/internal/jobs/*` | Agentes 15 (rotinas) | — |
+| Agendamento | Endpoint protegido `/internal/jobs/*` disparado por POST manual (sem Vercel Cron, ADR-009) | Agentes 15 (rotinas) | — |
 | Contêineres | Docker + Docker Compose (dev local idêntico para Linux/WSL) | Dados 11 e 22; Agentes 08 e 13 | — |
 | Testes | `pytest`, `fastapi.testclient`, `streamlit.testing.v1.AppTest` | Python 07 e 17; Agentes Desafio 01 | — |
 | Versionamento | Git + GitHub (Conventional Commits, branches, tags SemVer) | Python 17 | — |
-| Hospedagem | API: **Vercel** (Python runtime). Banco: **Neon** (Postgres gratuito pela integração da Vercel). Web: **Streamlit Community Cloud** | — (escolha da equipe) | Render (citado na Aula 17; fica como plano B, ADR-002) |
+| Execução | **Local**: Postgres + pgvector no Docker Compose, API em `:8000` e web em `:8501` (ADR-009). Não há hospedagem na entrega | PDF: "configuração reproduzível" | Vercel + Neon + Streamlit Cloud (ADR-002, substituído) |
 
 **Ferramentas de engenharia (não fazem parte do produto):** `ruff`, `pre-commit`, GitHub Actions (CI), `gh` CLI e Claude Code. A Gabriele precisa confirmar com o professor se isso é aceitável. A decisão fica registrada em `docs/adr/ADR-001-stack.md`.
+
+> **Desde 15/12/2026 (ADR-009) a entrega não é hospedada.** Os dois parágrafos abaixo explicam a origem de restrições que continuam no código.
 
 **Por que não tudo na Vercel:** a Vercel executa funções serverless e o Streamlit precisa de um servidor contínuo com WebSocket. Por isso a API (FastAPI) fica na Vercel e a interface fica no Streamlit Community Cloud, ambos gratuitos e com deploy automático a cada push no GitHub.
 
@@ -93,7 +96,7 @@ A lista final de serviços com solicitação formal depende do que o acervo sust
 | **RF09 [PDF]** | Revisão humana do relatório | Fila de trabalho do gestor: vê dados, gráficos e fontes, edita, aprova, reprova ou pede correção. Registra revisor, data, justificativa e versão (diff). Reprovação impede publicação e permite regerar. | Núcleo (fluxo) + Experiência (UI) | M |
 | **RF10 [PDF]** | Dicionário de resposta e entrega | Para cada solicitação, um `DicionarioResposta` (Pydantic → JSON Schema versionado em `contracts/schemas/dicionario_resposta.v1.json`). Mostrado ao revisor; **só a versão aprovada** é publicada ao solicitante (campos públicos apenas). Qualquer edição após aprovação gera nova versão e exige nova aprovação. | Núcleo + IA | M |
 | **RF11 [PDF]** | Agente coordenador | Agno Workflow (pipeline da solicitação) + Agno Agent (chat), com ferramentas que têm contrato, documentação e teste independente. Quadro PEAS em `docs/ia/agente-peas.md`. Estado, permissões, cálculos e liberação ficam no código de domínio. | IA | M |
-| **RF12 [PDF]** | Auditoria e falhas | `audit.execucao_agente`, `audit.chamada_ferramenta`, `audit.chamada_llm` (modelo, versão do prompt, tokens, custo, latência), `audit.evento` (cadeia de hash). Limites: máximo de 8 chamadas de ferramenta por execução, timeout por etapa, 2 novas tentativas com backoff. Idempotência por chave para não duplicar solicitações nem respostas. | IA + Núcleo | M |
+| **RF12 [PDF]** | Auditoria e falhas | `audit.execucao_agente`, `audit.chamada_ferramenta`, `audit.chamada_llm` (modelo, versão do prompt, tokens, custo, latência), `audit.evento` (cadeia de hash). Limites (o que cada teto conta está em `docs/ia/workflow.md` e `docs/ia/agente-chat.md`): **no chat**, até 8 chamadas de ferramenta decididas pelo modelo por mensagem (o `MotorRag` atual faz no máximo 1 busca e 1 redação; o andamento consulta até 3 protocolos) e prazo de 30 s; **no Workflow**, `max_chamadas = 20` chamadas externas por execução, contando **cada tentativa** de extração de anexo, a busca de fontes e a geração do dicionário (uma solicitação com 10 anexos já usa 12, sem nova tentativa; os 20 dão folga para as retentativas sem cortar solicitações com vários anexos), e prazo de 240 s. Estourou no Workflow → execução `interrompida`, a solicitação fica em `em_processamento` e a próxima execução retoma dos checkpoints. Em toda chamada ao LLM: timeout por tentativa, 2 novas tentativas com backoff (com jitter e respeitando `Retry-After`; cota esgotada não é retentada). Idempotência por chave para não duplicar solicitações nem respostas. | IA + Núcleo | M |
 
 ### 4.2 Requisitos da equipe
 
@@ -115,7 +118,7 @@ A lista final de serviços com solicitação formal depende do que o acervo sust
 | RF26 | Feedback | 👍/👎 com motivo em cada resposta do chat. Alimenta o indicador de qualidade. | Experiência + Dados | S |
 | RF27 | Acessibilidade | Seletor de tamanho de fonte, alto contraste, linguagem simples, TTS, navegação por teclado, textos alternativos. Ver §6.3. | Experiência | M |
 | RF28 | Exportação | Relatório gerencial aprovado em Markdown/PDF e resposta individual aprovada em PDF. | Núcleo | C |
-| RF29 | Página de boas-vindas | Saudação, o que o assistente faz e não faz, cartões de serviços (SEP01–10), perguntas de exemplo, aviso "protótipo acadêmico" e links de privacidade. | Experiência | M |
+| RF29 | Página de boas-vindas | Saudação, o que o assistente faz e não faz, cartões de serviços (SEP01–10), aviso "protótipo acadêmico" e links de privacidade. As perguntas de exemplo ficam no assistente (S08, #66), como no protótipo aprovado (#133). | Experiência | M |
 
 ## 5. Perfis de usuário e permissões (RBAC)
 
@@ -129,9 +132,10 @@ Um servidor estadual que pergunta do próprio holerite é **solicitante**.
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | Usar chat / abrir e acompanhar as **próprias** solicitações | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Ver fila de solicitações (dados mascarados) | | ✅ | ✅ | ✅ | | ✅ (leitura) | ✅ |
+| Ver conteúdo da solicitação em claro (dados extraídos e anexos originais; CPF, e-mail e telefone seguem mascarados) | | ✅ | ✅ | ✅ | | | |
 | Editar minuta individual / pedir complementação | | ✅ | ✅ | | | | |
 | **Aprovar ou reprovar resposta individual** | | | ✅ | ✅ | | | |
-| Ver dashboard operacional | | ✅ | ✅ | ✅ | | ✅ | ✅ |
+| Ver dashboard operacional | | | | ✅ | | ✅ | ✅ |
 | Gerar minuta de relatório gerencial | | | | ✅ | | | |
 | **Aprovar relatório gerencial** | | | | ✅ | | | |
 | Gerenciar acervo / autorizar fontes / reindexar | | | | | ✅ | | ✅ |
@@ -141,7 +145,10 @@ Um servidor estadual que pergunta do próprio holerite é **solicitante**.
 
 Regras:
 - **Segregação de funções:** quem editou a minuta por último não pode aprová-la. O sistema exige outro revisor ou o gestor.
+- **Ver conteúdo em claro** corresponde à permissão `solicitacao:ver_conteudo` do contrato (`contracts/openapi.yaml`). Mesmo com ela, CPF, e-mail e telefone em `dados_extraidos` vêm mascarados; o CPF completo só com a permissão "Ver CPF completo". Anexos originais podem conter dados pessoais em claro (risco aceito, mitigado pela auditoria de cada download).
+- **"Pedir correção"** (citado no RF20) não aparece na matriz: o contrato o trata como decisão de revisão (revisor e gestor, junto com aprovar e reprovar), **pendente de confirmação com o professor** (`docs/perguntas-professor.md`, item 1).
 - Um usuário pode ter vários papéis. As permissões ficam em `app.papel_permissao`, não no código. A checagem é feita na API por dependência `exige("minuta:aprovar")`.
+- **Dashboard só na gestão (#132):** o PDF põe o dashboard (RF07) na etapa "Gestão", e o protótipo aprovado não o mostra ao analista. Por isso atendente e revisor não têm `dashboard:ver`; o auditor mantém a leitura para fins de auditoria.
 - Toda visualização de CPF completo gera evento em `audit.evento` (LGPD: princípio da responsabilização).
 
 ## 6. Requisitos não funcionais
@@ -150,7 +157,7 @@ Regras:
 
 | ID | Requisito |
 |---|---|
-| RNF-SEG-01 | **Senha forte:** ≥ 12 caracteres, com maiúscula, minúscula, dígito e símbolo. Recusada se estiver na lista de senhas comuns ou se contiver nome, CPF ou e-mail. Medidor de força na UI. |
+| RNF-SEG-01 | **Senha forte:** ≥ 8 caracteres, com letra maiúscula, número e caractere especial (regra simplificada na #259; o PDF pede só proteção de credenciais). Medidor de força na UI. |
 | RNF-SEG-02 | **Hash de senha** com `hashlib.scrypt` (stdlib; n=2¹⁴, r=8, p=1, salt de 16 bytes) e comparação em tempo constante (`hmac.compare_digest`). |
 | RNF-SEG-03 | **2FA por e-mail** obrigatório em todo login. Código gerado com `secrets`, armazenado como HMAC, uso único. |
 | RNF-SEG-04 | **Sessão:** JWT de acesso (15 min, HS256) + refresh token opaco (7 dias, rotação a cada uso, guardado como hash, revogável). Logout revoga. O token fica só em `st.session_state` (nunca na URL). |
@@ -160,7 +167,7 @@ Regras:
 | RNF-SEG-08 | **Prompt injection:** conteúdo de documentos e usuários vai delimitado (`<documento_nao_confiavel>`). Detector (regras + classificador barato) marca alerta para o revisor. O agente não tem ferramenta que aprove, publique ou leia dados de outro usuário (menor privilégio). |
 | RNF-SEG-09 | **Isolamento:** toda consulta de solicitante filtra por `usuario_id` vindo do token (nunca do corpo). RLS no Postgres como defesa em profundidade (Fase 3). |
 | RNF-SEG-10 | CORS restrito ao domínio do Streamlit, cabeçalhos de segurança, endpoints internos com `CRON_SECRET`. |
-| RNF-SEG-11 | **Segredos** só em variáveis de ambiente (Vercel, Streamlit secrets, `.env` local ignorado). Verificador de segredos no pre-commit e no CI. |
+| RNF-SEG-11 | **Segredos** só em variáveis de ambiente (`.env` local ignorado pelo Git). Verificador de segredos no pre-commit e no CI. |
 | RNF-SEG-12 | Auditoria *append-only* com cadeia de hash (`hash = sha256(hash_anterior ‖ payload)`). `UPDATE` e `DELETE` revogados na tabela. |
 
 ### 6.2 LGPD (Lei 13.709/2018)
@@ -204,7 +211,7 @@ Regras:
 | ID | Regra |
 |---|---|
 | RN01 | Protocolo `SEPLAG-AAAA-NNNNNN`, sequencial por ano, gerado no banco (sem colisão). |
-| RN02 | Toda solicitação formal precisa de: serviço (SEP), descrição ≥ 20 caracteres e os campos e anexos obrigatórios do serviço. Se faltar algo → `aguardando_complementacao` com prazo de **N dias** (padrão 10, configurável **somente com fonte** que o justifique; senão é marcado "prazo interno da simulação"). |
+| RN02 | Toda solicitação formal precisa de: serviço (SEP), descrição ≥ 20 caracteres e os campos e anexos obrigatórios do serviço. Se faltar algo, o Workflow registra a pendência no dicionário e leva a solicitação para `aguardando_revisao`. É o revisor que, na mesa, pede a complementação com as pendências sugeridas. Assim, ela vai ao cidadão como pedido humano, com a lista do que falta (decisão da #126). A solicitação vai para `aguardando_complementacao` com prazo de **N dias** (padrão 10, configurável **somente com fonte** que o justifique; senão é marcado "prazo interno da simulação"). |
 | RN03 | Prazo de complementação vencido → `cancelada_por_decurso` com aviso por e-mail (o cidadão pode reabrir citando o protocolo). |
 | RN04 | **SLA da minuta individual:** revisão em até 5 dias úteis (configurável; prazos legais citados com fonte, ex. Lei de Acesso à Informação, Lei 12.527/2011, art. 11: 20 dias, prorrogáveis por mais 10). Alertas em D-2 e no vencimento. |
 | RN05 | **Duplicidade:** mesmo solicitante + mesmo serviço + similaridade de texto ≥ 0,85 em 30 dias → alerta ao atendente (não bloqueia). Arquivos iguais (mesmo SHA-256) não são reprocessados. |
@@ -216,6 +223,8 @@ Regras:
 | RN11 | SEP10 (andamento): o chat só informa a situação e a linha do tempo públicas dos protocolos **do próprio usuário autenticado**. |
 | RN12 | Perguntas fora do escopo da SEPLAG → recusa educada + canais oficiais de outros órgãos (quando houver fonte). |
 | RN13 | Ao ser perguntado, o assistente sempre se identifica como "assistente virtual" e nunca se passa por servidor humano. |
+
+**RN02 e RN03 no contrato (1.3.0, #84):** O prazo de cada pendência é **calculado pelo domínio** (data do pedido + prazo de complementação do serviço) e vai ao solicitante com a fonte ou com a marca "prazo interno da simulação"; o atendente não digita prazo. Cada prazo do serviço (complementação e SLA de revisão) pode ter fonte própria. A reabertura cria um protocolo novo com `protocolo_origem`. Decisão: `docs/adr/ADR-007-prazo-da-pendencia.md`.
 
 ## 8. Dashboard (RF07) e relatório (RF08)
 
@@ -256,7 +265,7 @@ Filtros globais: **período** (data inicial e final), **categoria/serviço** e *
 
 1. Entrada do LLM = JSON com os números das views e os metadados (período, filtros, `versao_dados` = hash do *snapshot*).
 2. Prompt proíbe causalidade sem evidência e números fora do JSON.
-3. **Validador em código:** extrai os números do texto e confere com o JSON (tolerância de arredondamento). Se divergir, a minuta é bloqueada e regerada uma vez; persistindo, segue para o gestor com aviso.
+3. **Validador em código:** extrai os números do texto e confere com o JSON (tolerância de arredondamento). Se divergir, a minuta é regerada uma vez. Se o número inválido persistir, a versão é gravada com o alerta `numero_fora_do_snapshot` e fica **bloqueada**: o gestor a vê com o alerta, mas o domínio não deixa aprová-la (`ALERTAS_QUE_BLOQUEIAM`). Ela só é liberada quando o gestor edita o texto (que passa de novo pelo validador) ou pede uma nova geração. Decisão da #149: o PDF diz que "o modelo de linguagem não deverá inventar números" (RF08).
 4. Seções fixas: Resumo, Indicadores, Tendências observáveis, Pendências, Limitações dos dados, Metadados.
 
 ## 9. Acervo documental (PDF §6)
@@ -273,15 +282,62 @@ em_processamento → aguardando_complementacao → (complementada) → em_proces
 em_processamento → erro_processamento → (retentativa) → em_processamento
 aguardando_revisao → reprovada → em_correcao → em_processamento
 aguardando_revisao → em_correcao (pedido de correção) → aguardando_revisao
+aguardando_revisao → aguardando_complementacao (equipe pede dados ao solicitante)
+aprovada → aguardando_revisao (edição após aprovação, RN08)
 aguardando_complementacao → cancelada_por_decurso
 recebida|aguardando_complementacao → cancelada (pelo solicitante)
 ```
 
-Transições permitidas ficam na tabela `app.transicao_permitida`. Uma *trigger* recusa transição inválida e cada mudança grava `app.historico_situacao` (quem, quando, motivo). O diagrama está em `docs/02-arquitetura-e-fluxogramas.md` §6.
+Transições permitidas ficam na tabela `app.transicao_permitida`. Uma *trigger* recusa transição inválida e cada mudança grava `app.historico_situacao` (quem, quando, motivo). O diagrama está em `docs/02-arquitetura-e-fluxogramas.md` §6; as operações da API que disparam cada transição estão em `contracts/openapi.yaml`.
+
+Definições (contrato v1, issue #8):
+- **`reprovada → em_correcao` é automática.** Ao reprovar, o domínio grava `reprovada` no histórico (com a justificativa obrigatória) e, na mesma transação, passa para `em_correcao`. A solicitação nunca fica parada em `reprovada`; dali segue por edição manual (`em_correcao → aguardando_revisao`) ou regeração com IA (`em_correcao → em_processamento`).
+- **`aguardando_revisao → aprovada → respondida` numa única transação.** Aprovar, publicar os campos públicos da versão aprovada e gravar o e-mail na outbox (`app.notificacao`) acontecem juntos; se algo falhar, nada é gravado e a solicitação continua em `aguardando_revisao` (RN08). O e-mail sai depois do commit.
+- **Solicitações paradas** (`recebida`, `em_processamento` e, por defesa, `aprovada`) há mais que o limite configurado são retomadas pela tarefa `retomar_processamento` do job diário (o Workflow é idempotente e retoma do último checkpoint).
+- **Segregação de funções (RN10)** vale só para aprovar. Contam como edição: criar versão da minuta e pedir regeração com orientação.
+
+### 10.1 Situações do relatório gerencial (RF08, RF09)
+
+```
+(geração) → aguardando_revisao
+aguardando_revisao → aprovado (gestor aprova; versão congelada, exportação liberada)
+aguardando_revisao → reprovado (justificativa) → aguardando_revisao (regeração)
+aguardando_revisao → em_correcao (pedido de correção) → aguardando_revisao (edição ou regeração)
+aguardando_revisao → aguardando_revisao (edição pelo gestor; nova versão)
+```
+
+`aprovado` é final. Aprovar o relatório não aprova solicitações individuais (RN09).
+
+### 10.2 Situação pública da solicitação (visão do solicitante)
+
+O solicitante nunca recebe o estado interno (RF06, RF19, RN11). O **domínio** converte cada estado do §10 na situação pública abaixo antes de qualquer resposta das rotas `solicitacoes_*`, da ferramenta de andamento do chat (SEP10) e dos 409 dessas rotas (`situacao_atual`). A web não faz esse mapeamento. Contrato: enum `SituacaoPublica` em `contracts/openapi.yaml` (1.3.0); decisão em `docs/adr/ADR-006-situacao-publica.md`.
+
+| Estado interno | Situação pública |
+|---|---|
+| `recebida` | `recebida` |
+| `em_processamento` | `em_processamento` |
+| `aguardando_revisao` | `em_processamento` |
+| `aprovada` | `em_processamento` |
+| `reprovada` | `em_processamento` |
+| `em_correcao` | `em_processamento` |
+| `erro_processamento` | `em_processamento` |
+| `aguardando_complementacao` | `aguardando_complementacao` |
+| `respondida` | `respondida` |
+| `cancelada` | `cancelada` |
+| `cancelada_por_decurso` | `cancelada_por_decurso` |
+
+Regras:
+- **Linha do tempo:** eventos seguidos com a mesma situação pública viram um só (vale o primeiro horário). Assim, `aguardando_revisao → reprovada → em_correcao → aguardando_revisao` aparece como um único "em análise", e a quantidade de eventos não revela uma reprovação.
+- **Textos:** `descricao_publica` vem de uma lista fixa do domínio; nunca da justificativa da revisão, da minuta ou do nome de servidor. A única exceção é a mensagem do pedido de complementação, escrita para o solicitante (`mensagem_complementacao`).
+- **`aprovada`** aparece como `em_processamento` porque aprovar e publicar são uma transação só; se a solicitação ficar parada em `aprovada`, a resposta ainda não foi publicada.
+- **`atualizada_em`** nas rotas do solicitante é o horário do último evento público (mudança de situação pública ou de dado visível a ele), para que o horário não revele movimento interno.
+- **Pendências:** o solicitante vê só as do último pedido de complementação feito pela equipe, e só em `aguardando_complementacao`; `FUNDAMENTACAO_INSUFICIENTE` (RN06) nunca vai a ele.
+- **409:** `situacao_atual` e `detail` usam só a situação pública.
+- As rotas da equipe (`revisao_*`, dashboard) continuam com o estado interno.
 
 ## 11. Contrato do dicionário de resposta (PDF §9 / RF10)
 
-Arquivo: `contracts/schemas/dicionario_resposta.v1.json`, gerado do modelo Pydantic `seplag_ia.dominio.contratos.DicionarioResposta`. Campos:
+Arquivo: `contracts/schemas/dicionario_resposta.v1.json`, gerado do modelo Pydantic `seplag_ia.dominio.contratos.DicionarioResposta` (guia e decisões: `docs/ia/contrato-dicionario-resposta.md`). Campos:
 
 ```json
 {
@@ -326,8 +382,8 @@ Arquivo: `contracts/schemas/dicionario_resposta.v1.json`, gerado do modelo Pydan
 | **F0 — Fundação** | Repo, CI, Docker, contratos v1, migrações base, wireframes, ADRs, acervo pesquisado pelo Gemini | `docker compose up` funciona; contratos mergeados; JSONs do acervo validados |
 | **F1 — Fatia vertical** | Cadastro/login (sem 2FA ainda), chat com RAG sobre o acervo inicial, abrir solicitação, fila simples | Demo: pergunta → resposta com citação; protocolo criado e visto na fila |
 | **F2 — Funcionalidades completas** | Multiformato, Workflow do agente, dicionário, minuta, revisão completa, notificações, dashboard 5+5, minuta gerencial | Fluxo completo do PDF §8 demonstrado de ponta a ponta |
-| **F3 — Endurecimento** | 2FA, criptografia, RLS, LGPD, acessibilidade, avaliação do RAG, testes e2e, deploy de produção | Metas dos RNF atingidas e evidências salvas |
-| **F4 — Entrega** | Documentação final, relatório técnico, vídeo/apresentação, tag `v1.0.0` | Checklist §12 completo |
+| **F3 — Endurecimento** | 2FA, criptografia, RLS, LGPD, acessibilidade, avaliação do RAG, testes e2e (deploy fora do escopo, ADR-009) | Metas dos RNF atingidas e evidências salvas |
+| **F4 — Entrega** | Documentação final, relatório técnico, demonstração do fluxo completo (sem slides, decisão de 15/12 na #41), tag `v1.0.0` | Checklist §12 completo |
 
 Datas: definidas pela Gabriele no milestone do GitHub assim que o calendário de entrega do curso for confirmado.
 

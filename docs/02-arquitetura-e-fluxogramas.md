@@ -14,17 +14,17 @@ flowchart LR
         EQ["Equipe SEPLAG<br/>(atendente, revisor, gestor,<br/>curador, auditor, admin)"]
     end
 
-    subgraph STC["Streamlit Community Cloud (grátis)"]
+    subgraph STC["Web local :8501 (streamlit run)"]
         WEB["Web Streamlit<br/>boas-vindas · chat · minhas solicitações<br/>fila de minutas · dashboards · admin"]
     end
 
-    subgraph VER["Vercel (grátis)"]
+    subgraph VER["API local :8000 (uvicorn)"]
         API["API FastAPI<br/>auth · RBAC · domínio · máquina de estados"]
         AG["Agno<br/>Agent (chat) + Workflow (solicitação)"]
-        JOBS["/internal/jobs<br/>(Vercel Cron diário)"]
+        JOBS["/internal/jobs<br/>(disparo manual por POST)"]
     end
 
-    subgraph NEON["Neon (Postgres 16 grátis)"]
+    subgraph NEON["Docker Compose (Postgres 16 + pgvector)"]
         DB[("PostgreSQL<br/>app · rag(pgvector) · bronze · silver · gold · audit")]
     end
 
@@ -104,7 +104,7 @@ projeto_final_ficdev/
 
 ```mermaid
 flowchart TD
-    A([Acessa o site]) --> B["Boas-vindas<br/>o que faço · cartões SEP01–10 · perguntas de exemplo<br/>aviso protótipo acadêmico"]
+    A([Acessa o site]) --> B["Boas-vindas<br/>o que faço · cartões SEP01–10<br/>aviso protótipo acadêmico"]
     B --> C{Tem conta?}
     C -- não --> D["Cadastro<br/>nome · CPF · e-mail · senha forte · aceite LGPD"]
     D --> E["Confirmar e-mail<br/>código de 6 dígitos"]
@@ -124,7 +124,7 @@ flowchart TD
     end
     H --> SB
 
-    S1 --> CH["Chat<br/>tags de assunto no topo (pílulas)<br/>texto · 🎤 áudio · 📎 anexo"]
+    S1 --> CH["Chat<br/>tags de assunto no topo (pílulas)<br/>perguntas de exemplo no chat vazio<br/>texto · 🎤 áudio · 📎 anexo"]
     S2 --> CH
     CH --> R["Resposta com citações<br/>🔊 ouvir · 👍👎 · copiar"]
     R --> Q{Precisa de<br/>pedido formal?}
@@ -150,15 +150,15 @@ flowchart TD
     AT --> F1["Fila de solicitações<br/>SLA por cor · filtros · atribuição"]
     RV --> F1
     F1 --> M1["Mesa de revisão<br/>dicionário · fontes · anexos · minuta editável · diff de versões"]
-    M1 --> DEC{"Decisão<br/>(somente revisor/gestor)"}
-    DEC --> AP["Aprovar"]
+    M1 --> DEC{"Decisão<br/>(minuta:aprovar — revisor/gestor)"}
+    DEC --> AP["Aprovar<br/>(≠ último editor)"]
     DEC --> RP["Reprovar + justificativa"]
     DEC --> CO["Pedir correção"]
-    DEC --> CP["Pedir complementação ao cidadão"]
+    M1 --> CP["Pedir complementação ao cidadão<br/>(minuta:editar — atendente/revisor)"]
 
     GE --> DB1["Dashboard<br/>5 gráficos + 5 tabelas · filtros"]
-    AT --> DB1
-    RV --> DB1
+    AU --> DB1
+    AD --> DB1
     GE --> RG["Gerar minuta do relatório gerencial"]
     RG --> RR["Revisão do relatório<br/>aprovar · reprovar · corrigir"]
     RR --> EXP["Relatório aprovado<br/>exportar MD/PDF"]
@@ -167,6 +167,8 @@ flowchart TD
     AU --> AUD["Auditoria<br/>execuções do agente · chamadas LLM · decisões · acessos a CPF"]
     AD --> ADM["Administração<br/>convidar usuários · papéis · serviços/tags · prazos · retenção"]
 ```
+
+Na v1 (contrato 1.3.0, #84 L09), tags e retenção ficam versionadas em `config/dominio/` e aparecem **só para leitura** na administração; o admin edita prazos e ativação dos serviços, convites e papéis.
 
 ## 5. Autenticação, cadastro e 2FA
 
@@ -183,7 +185,7 @@ sequenceDiagram
     note over U,M: Cadastro
     U->>W: nome, CPF, e-mail, senha, aceite
     W->>W: valida formato e força da senha (feedback imediato)
-    W->>A: POST /auth/cadastro
+    W->>A: POST /v1/auth/cadastro
     A->>A: valida CPF (dígitos), política de senha, rate limit
     A->>DB: existe cpf_hmac ou email_hmac?
     A->>DB: INSERT usuario (dados com pgp_sym_encrypt, senha com scrypt, status=pendente)
@@ -191,14 +193,14 @@ sequenceDiagram
     A->>DB: INSERT otp (hmac do código, expira em 10 min)
     A->>M: e-mail com código
     U->>W: digita o código
-    W->>A: POST /auth/confirmar-email
+    W->>A: POST /v1/auth/confirmar-email
     A->>DB: confere hmac, tentativas e validade → status=ativo
     end
 
     rect rgb(240,255,240)
     note over U,M: Login com 2FA
     U->>W: CPF/e-mail + senha
-    W->>A: POST /auth/login
+    W->>A: POST /v1/auth/login
     A->>DB: busca por hmac, verifica scrypt (tempo constante), checa bloqueio
     alt senha inválida
         A->>DB: falhas++ (bloqueio progressivo)
@@ -208,7 +210,7 @@ sequenceDiagram
         A->>M: código por e-mail
         A-->>W: 200 {desafio_id}
         U->>W: código
-        W->>A: POST /auth/2fa
+        W->>A: POST /v1/auth/2fa
         A->>DB: valida OTP (uso único)
         A->>DB: cria sessão (refresh hash)
         A-->>W: access JWT (15 min) + refresh (7 dias)
@@ -236,7 +238,7 @@ stateDiagram-v2
     aguardando_revisao --> reprovada: revisor reprova + justificativa
     aguardando_revisao --> em_correcao: revisor pede correção
     aguardando_revisao --> aguardando_complementacao: revisor pede dados ao cidadão
-    reprovada --> em_correcao
+    reprovada --> em_correcao: automático, na mesma transação
     em_correcao --> em_processamento: regerar com IA
     em_correcao --> aguardando_revisao: edição manual concluída
     aprovada --> respondida: sistema publica versão aprovada + e-mail
@@ -247,6 +249,17 @@ stateDiagram-v2
 ```
 
 As transições são validadas em `dominio/estados.py` **e** por *trigger* no banco (`app.transicao_permitida`). Cada transição grava `app.historico_situacao` e `audit.evento`.
+
+**O solicitante vê só a situação pública** (contrato 1.3.0, ADR-006). Antes de responder nas rotas `solicitacoes_*` e na ferramenta de andamento do chat, o domínio converte o estado acima pelo mapeamento de `docs/01` §10.2: tudo o que ainda está com a equipe ou com a IA (`aguardando_revisao`, `aprovada`, `reprovada`, `em_correcao`, `erro_processamento`) aparece como `em_processamento`, e eventos seguidos com a mesma situação pública viram um só na linha do tempo.
+
+```mermaid
+flowchart LR
+    H["app.historico_situacao<br/>(estado interno)"] --> M["Domínio converte<br/>(tabela docs/01 §10.2)"]
+    M --> C["Colapsa eventos seguidos<br/>com a mesma situação pública"]
+    C --> S["SolicitacaoDetalhe / SolicitacaoResumo<br/>(SituacaoPublica)"]
+    C --> A["Ferramenta de andamento do chat (RN11)"]
+    H --> R["Mesa de revisão (equipe)<br/>estado interno"]
+```
 
 ## 7. Fluxo ponta a ponta da solicitação (PDF §8)
 
@@ -308,11 +321,11 @@ sequenceDiagram
 
     U->>W: pergunta (texto ou 🎤) + tags selecionadas
     opt áudio
-        W->>A: POST /audio/transcrever
+        W->>A: POST /v1/audio/transcricao
         A->>O: gpt-4o-mini-transcribe
         A-->>W: texto (usuário confirma/edita)
     end
-    W->>A: POST /conversas/{id}/mensagens {texto, tags}
+    W->>A: POST /v1/conversas/{conversa_id}/mensagens {texto, tags}
     A->>G: moderação + detector de injeção + mascarar PII
     alt bloqueado
         G-->>W: resposta segura padrão + registro
@@ -405,22 +418,24 @@ sequenceDiagram
     participant M as SMTP
 
     RV->>W: abre item da fila (SLA)
-    W->>A: GET /revisao/{protocolo}
+    W->>A: GET /v1/revisao/{protocolo}
     A-->>W: dicionário vN, fontes, anexos, alertas, diff
     RV->>W: edita a minuta (opcional)
-    W->>A: PUT /minutas/{id} → cria versão N+1
-    RV->>W: Aprovar / Reprovar / Corrigir / Complementar
-    W->>A: POST /revisao/{protocolo}/decisao {decisao, justificativa, versao}
-    A->>D: valida permissão, segregação (≠ último editor), versão atual, transição
-    D->>DB: grava revisao + historico_situacao + audit.evento (hash)
-    alt aprovada
-        D->>DB: publica campos públicos da versão aprovada → respondida
-        D->>M: e-mail "sua resposta está disponível"
-    else reprovada/correção
-        D->>DB: em_correcao → reprocessa ou edição manual
-    else complementação
-        D->>DB: aguardando_complementacao + prazo
-        D->>M: e-mail ao solicitante
+    W->>A: POST /v1/revisao/{protocolo}/versoes → cria versão N+1
+    alt Aprovar / Reprovar / Corrigir (minuta:aprovar)
+        W->>A: POST /v1/revisao/{protocolo}/decisao {decisao, justificativa, versao}
+        A->>D: valida permissão, versão atual, segregação (só em aprovar: ≠ último editor), transição
+        D->>DB: grava revisao + historico_situacao + audit.evento (hash)
+        alt aprovar (uma transação)
+            D->>DB: aprovada → publica campos públicos da versão aprovada → respondida
+            D->>DB: e-mail "sua resposta está disponível" na outbox (app.notificacao)
+        else reprovar / corrigir
+            D->>DB: (reprovada →) em_correcao → regerar (POST .../reprocessamento) ou editar
+        end
+    else Complementar (minuta:editar)
+        W->>A: POST /v1/revisao/{protocolo}/complementacao {pendencias, versao}
+        D->>DB: aguardando_complementacao + prazo (America/Cuiaba)
+        D->>M: e-mail ao solicitante (via outbox)
     end
 ```
 
@@ -522,11 +537,12 @@ flowchart LR
         E4["Resposta aprovada"]
         E5["Relatório pronto p/ revisão"]
     end
-    subgraph CR["Vercel Cron diário 08:00 BRT → POST /internal/jobs/diario (CRON_SECRET)"]
+    subgraph CR["Rotina diária /internal/jobs/diario (Bearer CRON_SECRET)<br/>GET: Vercel Cron 0 11 * * * UTC = 07:00 Cuiabá · POST: disparo manual"]
         J1["Minutas D-2 e vencidas → revisor (+gestor)"]
         J2["Complementação D-2 → solicitante"]
         J3["Decurso de prazo → cancelada_por_decurso"]
         J4["Reprocessar erro_processamento (backoff)"]
+        J8["Retomar paradas: recebida, em_processamento, aprovada"]
         J5["Refresh das views gold"]
         J6["Retenção LGPD (anonimizar vencidos)"]
         J7["Reenviar e-mails com falha"]
@@ -546,12 +562,17 @@ erDiagram
     PAPEL ||--o{ PAPEL_PERMISSAO : ""
     USUARIO ||--o{ SESSAO : abre
     USUARIO ||--o{ CONSENTIMENTO : registra
+    USUARIO ||--o{ CONVITE : envia
+    USUARIO ||--o{ PREFERENCIA_NOTIFICACAO : escolhe
+    USUARIO ||--o| PREFERENCIA_ACESSIBILIDADE : escolhe
     USUARIO ||--o{ CONVERSA : possui
     CONVERSA ||--o{ MENSAGEM : contem
     MENSAGEM ||--o{ CITACAO : cita
     USUARIO ||--o{ SOLICITACAO : abre
     SOLICITACAO ||--o{ ANEXO : tem
     SOLICITACAO ||--o{ HISTORICO_SITUACAO : registra
+    SOLICITACAO ||--o{ PEDIDO_COMPLEMENTACAO : pede
+    SOLICITACAO ||--o{ PROCESSAMENTO_ETAPA : processa
     SOLICITACAO ||--o{ DICIONARIO_RESPOSTA : versoes
     DICIONARIO_RESPOSTA ||--o{ REVISAO : recebe
     SOLICITACAO ||--o{ NOTIFICACAO : gera
@@ -576,8 +597,10 @@ erDiagram
         text protocolo UK
         uuid usuario_id FK
         text servico_codigo
+        bytea descricao_cifrado
         text situacao
         date prazo
+        uuid protocolo_origem FK
         text idempotency_key UK
         timestamptz criado_em
     }
@@ -603,9 +626,10 @@ erDiagram
         uuid id PK
         uuid conversa_id FK
         text papel
-        text conteudo
+        bytea conteudo_cifrado
         text[] tags
         bool teve_evidencia
+        bool resposta_do_sistema
     }
     EXECUCAO_AGENTE {
         uuid id PK
@@ -616,10 +640,13 @@ erDiagram
     }
     CHAMADA_LLM {
         uuid id PK
+        uuid execucao_id FK
+        text operacao
         text modelo
         text prompt_versao
         int tokens_entrada
         int tokens_saida
+        numeric custo_usd
         int latencia_ms
     }
 ```
@@ -655,9 +682,8 @@ flowchart LR
     PR["PR → develop"] --> CI["GitHub Actions<br/>ruff · pytest · checagem de segredos · migrações num Postgres efêmero · validação dos contratos"]
     CI --> REV["Revisor do squad (agente) + CODEOWNERS (humano)"]
     REV --> MRG["Merge (humano)"]
-    MRG --> PREV["Preview Vercel da develop"]
-    PREV --> REL["Release: develop → main (Gabriele)<br/>tag vX.Y.Z + CHANGELOG"]
-    REL --> PROD["Produção: Vercel (API) · Streamlit Cloud (web) · migração Neon"]
+    MRG --> REL["Release: develop → main (Gabriele)<br/>tag vX.Y.Z + CHANGELOG"]
+    REL --> LOC["Execução local: docker compose + migrate + API + web (ADR-009, sem hospedagem)"]
 ```
 
 ## 17. Coordenação das equipes (humanos + agentes)
@@ -677,7 +703,7 @@ flowchart TB
     subgraph D["Leandro · Squad Dados"]
         D0["Claude líder"] --> D1["analista · engenheiro · modelador BI<br/>governança/LGPD · QA · debugger · revisor · documentador"]
     end
-    subgraph I["André · Squad IA"]
+    subgraph I["Adriano · Squad IA"]
         I0["Claude líder"] --> I1["RAG · agentes · documentos · prompts/guardrails<br/>avaliador · QA · debugger · revisor · documentador"]
     end
     subgraph E["Maria Luiza · Squad Experiência"]

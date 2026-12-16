@@ -1,13 +1,13 @@
 # CLAUDE.md — Regras para TODOS os Claudes do projeto
 
 > Projeto final FIC Dev IA — **Assistente Inteligente SEPLAG-MT** (protótipo acadêmico, não é canal oficial).
-> Equipe humana: **Gabriele** (Squad Núcleo, líder técnica), **Leandro** (Squad Dados), **André** (Squad IA), **Maria Luiza** (Squad Experiência).
+> Equipe humana: **Gabriele** (Squad Núcleo, líder técnica), **Leandro** (Squad Dados), **Adriano** (Squad IA), **Maria Luiza** (Squad Experiência).
 > Cada pessoa trabalha com o próprio Claude Code e uma equipe de subagentes. As quatro equipes se coordenam **somente pelo GitHub** (issues, PRs, labels, milestones).
 
 ## 0. Ao iniciar QUALQUER sessão
 
 1. Leia `.claude/perfil.local.json`. Se ele **não existir**, pare e siga `docs/00-LEIA-PRIMEIRO.md`, seção "Primeira execução". Lá você pergunta o nome, o squad e o sistema operacional da pessoa e configura as notificações de WhatsApp.
-2. Leia o playbook do seu squad em `equipes/<squad>.md`.
+2. Leia o playbook do seu squad em `equipes/<squad>.md` e o escopo do MVP em `docs/05-plano-mvp-e-continuidade.md` (ele vale mais que o backlog: o que está na lista de corte não se faz).
 3. Sincronize: `git fetch --all --prune` e `gh issue list --label squad:<seu-squad> --state open`.
 4. Veja se outras equipes mudaram algo de que você depende: `gh pr list --state open` e `git log origin/develop --oneline -15`.
 
@@ -19,6 +19,7 @@
 | `docs/02-arquitetura-e-fluxogramas.md` | Arquitetura, todos os fluxogramas (Mermaid), modelo de dados |
 | `docs/03-git-e-coordenacao.md` | Branches, commits, PRs, labels, handoffs entre squads |
 | `docs/04-equipes-de-agentes.md` | Quem é quem: squads, agentes, responsabilidades |
+| `docs/05-plano-mvp-e-continuidade.md` | Escopo mínimo até a entrega, regra de revisão enxuta e como continuar em outra conta |
 | `docs/adr/` | Decisões de arquitetura registradas (não contrarie sem um ADR novo) |
 | `contracts/` | Contratos entre squads (OpenAPI, JSON Schemas). Mudança = PR com label `contrato` |
 
@@ -65,10 +66,10 @@ Se algo aqui conflitar com o PDF do professor (`docs/referencias/`), **o PDF ven
 ## 6. Comandos úteis
 
 ```bash
-docker compose -f infra/docker-compose.yml up -d db   # Postgres + pgvector local
+docker compose --env-file .env -f infra/docker-compose.yml up -d db   # Postgres + pgvector local
 python scripts/migrate.py                              # aplica migrações
-uvicorn seplag_ia.api.main:app --reload                # API em :8000
-streamlit run web/Inicio.py                            # Web em :8501
+uvicorn seplag_ia.api.main:app --reload --env-file .env   # API em :8000 (sem --env-file ela roda sem banco)
+API_URL=http://localhost:8000 streamlit run web/Inicio.py # Web em :8501
 pytest -q && ruff check .                              # qualidade
 ```
 

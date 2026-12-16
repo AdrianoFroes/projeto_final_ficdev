@@ -4,29 +4,31 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "seplag-ia"
-version = "0.0.1"
+dynamic = ["version"]
 description = "Assistente Inteligente SEPLAG-MT — projeto final FIC Dev IA (protótipo acadêmico)"
 requires-python = ">=3.12"
 readme = "README.md"
-# Versões em faixa; o Squad Núcleo (devops) fixa/ajusta na F0 (ver ADR-001).
+# Versões mínimas compatíveis; sem lock (cada instalação resolve a versão mais recente compatível).
 dependencies = [
-  "fastapi>=0.115",
+  "fastapi>=0.168",
   "uvicorn[standard]>=0.30",
   "pydantic>=2.7",
   "sqlalchemy>=2.0",
   "psycopg[binary]>=3.1",
   "python-dotenv>=1.0",
   "httpx>=0.27",
-  "openai>=1.40",
+  "openai>=1.92,<4",  # testado com 3.x (#150); a 4.x pode mudar erros e streaming
   "agno>=1.0",
   "pyjwt>=2.8",
   "pandas>=2.2",
   "openpyxl>=3.1",
   "pymupdf>=1.24",
+  # ADR-010 (#101): cabeçalho YAML dos prompts versionados (yaml.safe_load). Já vinha de agno/pymupdf.
+  "pyyaml>=6",
 ]
 
 [project.optional-dependencies]
-web = ["streamlit>=1.40", "altair>=5"]
+web = ["streamlit>=1.68", "altair>=5"]
 dev = [
   "seplag-ia[web]",
   "pytest>=8",
@@ -34,10 +36,21 @@ dev = [
   "ruff>=0.6",
   "pre-commit>=3.7",
   "jsonschema>=4.22",
+  # ADR-005: transitiva do jsonschema, mas importada direto pelos testes do contrato e da web.
+  "referencing>=0.35",
+  # ADR-005: validação formal do contracts/openapi.yaml (só CI/testes, nunca em produção).
+  "openapi-spec-validator>=0.7",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# Os prompts versionados (.md) precisam ir no pacote instalado (ex.: deploy na Vercel).
+[tool.setuptools.package-data]
+"seplag_ia.ia.prompts" = ["*.md"]
+
+[tool.setuptools.dynamic]
+version = {attr = "seplag_ia.__version__"}
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -59,3 +72,15 @@ ignore = ["S101", "RUF001", "RUF002", "RUF003"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S"]
 "scripts/**" = ["S603", "S607"]
+
+# Cobertura (CLAUDE.md §3: mínimo de 80% em dominio/, core/ e ia/, exceto prompts).
+# `source` + `omit` já restringem a medição a esses três pacotes, então o `fail_under`
+# global vale só para eles. O CI também tem um passo explícito (`coverage report`).
+[tool.coverage.run]
+source = ["seplag_ia.dominio", "seplag_ia.core", "seplag_ia.ia"]
+omit = ["*/ia/prompts/*"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+skip_empty = true

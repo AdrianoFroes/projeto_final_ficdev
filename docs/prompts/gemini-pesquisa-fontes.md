@@ -2,12 +2,12 @@
 
 ## Como usar (Gabriele)
 
-1. Use o **Gemini Pro com Deep Research** (ou "Pesquisa aprofundada").
+1. Use o **Gemini Pro com Deep Research** (ou "Pesquisa aprofundada"). Na prática, a pesquisa foi feita em duas etapas: relatório com Deep Research (modelo Hydrogen), salvo em `docs/referencias/pesquisa-gemini/`, e conversão do relatório em JSON com este prompt (modelo Neon). Veja o relatório técnico, §1.1.
 2. Rode **uma conversa por lote**, nesta ordem: `GERAL`, `SEP01`, `SEP02`, …, `SEP10`. Lotes pequenos evitam respostas cortadas e misturadas.
 3. Cole o **PROMPT-BASE** inteiro e, no fim, a linha `LOTE: SEP03` (ou o lote da vez).
 4. Salve a resposta **exatamente** como `data/acervo/gemini/<LOTE>.json` (ex.: `SEP03.json`) e abra um PR com label `squad:dados`.
 5. Se o Gemini avisar que a resposta foi truncada, mande: `Continue exatamente de onde parou, sem repetir, mantendo o JSON válido.` e junte as partes.
-6. Valide antes do PR: `python scripts/validar_acervo.py data/acervo/gemini/SEP03.json` (criado pelo Squad Dados na F0; até lá, cole no https://jsonlint.com).
+6. Valide antes do PR: `python scripts/validar_acervo.py data/acervo/gemini/SEP03.json` (precisa de `pip install -e ".[dev]"`). `ERRO` precisa ser corrigido; `AVISO` pede conferência, mas não reprova.
 
 Lotes e foco de cada um:
 
