@@ -718,3 +718,18 @@ Testes em `tests/unit/test_ia_workflow_processar.py` (PR #274).
 |---|---|---|---|
 | Descrição genérica com áudio sobre qualificação profissional traz a fonte de qualificação profissional, e a consulta sai sem a matrícula | `test_fontes_da_minuta_vem_do_anexo_quando_a_descricao_e_generica` | Passou | 2026-12-16 |
 | A consulta junta a descrição, o tipo de licença e o trecho do anexo, com tamanho limitado; sem anexo, vale só a descrição | `test_montar_consulta_junta_campos_e_anexos_mascarados_e_limitados` | Passou | 2026-12-16 |
+
+## Issue #61: gabarito completo e política de evidência v2 (Fase F4)
+
+Testes em `tests/unit/test_ia_rag_evidencia.py` e `tests/unit/test_ia_avaliacao_completa.py` (sem LLM e sem rede).
+
+| Critério de aceite | Teste / evidência | Resultado | Data |
+|---|---|---|---|
+| Gabarito com 60 ou mais perguntas: 5 ou mais respondíveis por serviço (10 + GERAL), 15 ou mais sem resposta, incluindo "previsão do tempo em Cuiabá" e variações com palavras do acervo | `test_gabarito_completo_cobre_as_metas_da_issue`, `test_gabarito_completo_versionado_igual_ao_gerado` | Passou | 2026-12-16 |
+| Só documentos autorizados são esperados; os não autorizados ficam fora do índice da avaliação | `test_documentos_esperados_existem_e_sao_autorizados`, `test_modo_sem_custo_e_deterministico_e_ignora_nao_autorizados` | Passou | 2026-12-16 |
+| Cobertura de termos só conta com similaridade mínima e 2 termos distintos (tabela de casos) | `test_politica_v2`, `test_politica_v1_equivale_a_similaridade_ou_cobertura` | Passou | 2026-12-16 |
+| "Previsão do tempo em Cuiabá" sem evidência (e com evidência na política antiga); pergunta do acervo com evidência | `test_previsao_do_tempo_em_cuiaba_sem_evidencia_na_memoria_e_com_na_politica_antiga`, `test_pergunta_do_acervo_tem_evidencia_na_memoria` | Passou | 2026-12-16 |
+| Mesma regra no `BuscadorPostgres` (banco falso) | `test_mesma_regra_no_postgres`, `test_postgres_pergunta_do_acervo_com_similaridade_alta` | Passou | 2026-12-16 |
+| Sinais gravados mesmo sem evidência; varredura de limiares e intervalo de Wilson | `test_fundir_rrf_mantem_os_sinais_mesmo_sem_evidencia`, `test_varredura_e_melhores`, `test_intervalo_de_wilson` | Passou | 2026-12-16 |
+| Relatório sem custo no gabarito completo, antes (v1) e depois (v2) | `docs/evidencias/avaliacao/2026-12-16-completo-falso-v1.md` e `-v2.md`: recusa correta 0,75 → 0,78; "previsão do tempo em Cuiabá" respondida → recusada | Passou | 2026-12-16 |
+| hit@5 ≥ 0,85, fidelidade ≥ 0,90 e recusa correta ≥ 0,90 com embeddings reais no gabarito completo | `python scripts/avaliar.py --real --postgres --calibrar` (a rodar pela Gabriele, com a chave) | Pendente | — |
